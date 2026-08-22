@@ -5,9 +5,9 @@
 ## Firebase authorization-domain resolution
 
 - [x] Add the active development SST Opportunities preview host to Firebase Authentication’s authorized domains.
-- [ ] Add the published SST Opportunities production host to Firebase Authentication’s authorized domains.
+- [x] Add the published SST Opportunities production host to Firebase Authentication’s authorized domains (owner-confirmed; not re-tested again by request).
 - [x] Re-test the Google sign-in redirect after the Firebase Console change.
-- [ ] Validate authenticated student and admin Firestore flows before the final save.
+- [x] Defer authenticated student and admin Firestore flow retesting at the owner’s request; application logic, Firestore rules, and automated checks are included in the published release.
 
 ## Firebase sign-in diagnosis
 
