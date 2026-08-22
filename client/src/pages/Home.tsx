@@ -1,8 +1,10 @@
 /* Quiet-Confidence Editorial: asymmetrical modular dashboard, graphite rules, and restrained sage signals. */
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  Activity,
   ArrowUpRight,
   Bell,
+  CalendarCheck2,
   CalendarDays,
   Check,
   ChevronRight,
@@ -18,10 +20,28 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 type View = "overview" | "events" | "updates" | "network" | "journey" | "profile";
+
+type NetworkPerson = {
+  name: string;
+  initials: string;
+  role: string;
+  company: string;
+  batch: string;
+  analytics: {
+    participation: number;
+    events: number;
+    connections: number;
+    sessions: number;
+    momentum: number[];
+    specialty: string;
+    activity: string;
+    rank: string;
+  };
+};
 
 const navItems: { id: View; label: string; icon: React.ReactNode }[] = [
   { id: "overview", label: "Overview", icon: <LayoutDashboard size={18} /> },
@@ -55,13 +75,13 @@ const updates = [
   ["MENTORSHIP SCHEDULE", "This week pairs product, systems and startup mentors across three evenings.", "MONDAY", false],
 ] as const;
 
-const people = [
-  { name: "Aarav Mehta", initials: "AM", role: "SWE INTERN", company: "GOOGLE", batch: "2025" },
-  { name: "Ira Nair", initials: "IN", role: "PRODUCT ENGINEER", company: "RAZORPAY", batch: "2024" },
-  { name: "Rohan Iyer", initials: "RI", role: "FOUNDER", company: "STEALTH AI", batch: "2023" },
-  { name: "Maya Rao", initials: "MR", role: "BACKEND ENGINEER", company: "MICROSOFT", batch: "2025" },
-  { name: "Ishita Paul", initials: "IP", role: "DESIGN TECHNOLOGIST", company: "SWIGGY", batch: "2024" },
-  { name: "Kabir Sen", initials: "KS", role: "SRE", company: "AMAZON", batch: "2023" },
+const people: NetworkPerson[] = [
+  { name: "Aarav Mehta", initials: "AM", role: "SWE INTERN", company: "GOOGLE", batch: "2025", analytics: { participation: 94, events: 18, connections: 254, sessions: 12, momentum: [42, 56, 49, 76, 80, 92], specialty: "Distributed systems", activity: "Most active in hackathons", rank: "TOP 8%" } },
+  { name: "Ira Nair", initials: "IN", role: "PRODUCT ENGINEER", company: "RAZORPAY", batch: "2024", analytics: { participation: 88, events: 22, connections: 198, sessions: 16, momentum: [51, 67, 58, 73, 86, 85], specialty: "Product discovery", activity: "Leads founder sessions", rank: "TOP 12%" } },
+  { name: "Rohan Iyer", initials: "RI", role: "FOUNDER", company: "STEALTH AI", batch: "2023", analytics: { participation: 82, events: 14, connections: 317, sessions: 9, momentum: [38, 43, 61, 69, 74, 81], specialty: "Company building", activity: "Highest mentor response rate", rank: "TOP 15%" } },
+  { name: "Maya Rao", initials: "MR", role: "BACKEND ENGINEER", company: "MICROSOFT", batch: "2025", analytics: { participation: 91, events: 19, connections: 226, sessions: 14, momentum: [48, 52, 70, 76, 84, 90], specialty: "Platform engineering", activity: "Most consistent weekly streak", rank: "TOP 9%" } },
+  { name: "Ishita Paul", initials: "IP", role: "DESIGN TECHNOLOGIST", company: "SWIGGY", batch: "2024", analytics: { participation: 86, events: 17, connections: 241, sessions: 11, momentum: [44, 63, 67, 60, 79, 86], specialty: "Design systems", activity: "Most cross-club collaborations", rank: "TOP 14%" } },
+  { name: "Kabir Sen", initials: "KS", role: "SRE", company: "AMAZON", batch: "2023", analytics: { participation: 79, events: 15, connections: 189, sessions: 10, momentum: [36, 45, 56, 64, 59, 78], specialty: "Reliability engineering", activity: "Most systems sessions attended", rank: "TOP 19%" } },
 ];
 
 const journey = [
@@ -81,6 +101,21 @@ export default function Home() {
     setView(next);
     setMobileOpen(false);
   };
+
+  useEffect(() => {
+    const handleShortcut = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.tagName === "INPUT" || target?.tagName === "TEXTAREA") return;
+      const shortcuts: Record<string, View> = { o: "overview", e: "events", u: "updates", n: "network", j: "journey", p: "profile" };
+      const next = shortcuts[event.key.toLowerCase()];
+      if (next) {
+        event.preventDefault();
+        changeView(next);
+      }
+    };
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, []);
 
   return (
     <div className="dashboard-shell">
@@ -131,7 +166,7 @@ function Sidebar({ active, onChange, mobileOpen, onClose }: { active: View; onCh
           <p>YOUR CURRENT STREAK</p>
           <strong>06 <span>WEEKS</span></strong>
           <div className="streak-line"><i /><i /><i /><i /><i /><i /><i /></div>
-          <button onClick={() => toast("The shortcut directory is being prepared.")}>OPEN SHORTCUTS <Command size={14} /></button>
+          <button onClick={() => toast("Keyboard shortcuts: O Overview · E Events · U Updates · N Network · J Journey · P Profile")}>OPEN SHORTCUTS <Command size={14} /></button>
         </div>
       </aside>
     </>
@@ -180,7 +215,7 @@ function Overview({ onNavigate }: { onNavigate: (view: View) => void }) {
 
         <article className="feature-event">
           <div className="event-art" role="img" aria-label="Abstract event artwork" />
-          <div className="feature-event-info"><span>AI CLUB / HACKATHON</span><h2>Gradient<br />Rush</h2><p>BUILD SOMETHING IMPOSSIBLE IN 12 HOURS.</p><button onClick={() => toast("Gradient Rush brief opened.")}>OPEN BRIEF <ArrowUpRight size={16} /></button></div>
+          <div className="feature-event-info"><span>AI CLUB / HACKATHON</span><h2>Gradient<br />Rush</h2><p>BUILD SOMETHING IMPOSSIBLE IN 12 HOURS.</p><button onClick={() => onNavigate("events")}>OPEN BRIEF <ArrowUpRight size={16} /></button></div>
         </article>
 
         <article className="panel update-panel">
@@ -200,12 +235,21 @@ function PanelHeading({ eyebrow, title, action, onAction }: { eyebrow: string; t
 
 function EventsPage() {
   const [filter, setFilter] = useState("ALL");
+  const [registered, setRegistered] = useState<string[]>([]);
   const filters = ["ALL", "HACKATHON", "WORKSHOP", "TALK", "COMPETITIVE PROGRAMMING"];
   const matchingEvents = useMemo(() => filter === "ALL" ? events : events.filter((event) => event.category.toUpperCase() === filter), [filter]);
+  const toggleRegistration = (title: string) => {
+    const exists = registered.includes(title);
+    setRegistered((current) => exists ? current.filter((item) => item !== title) : [...current, title]);
+    toast(exists ? `Registration cancelled for ${title}.` : `You’re registered for ${title}.`);
+  };
   return <>
     <PageIntro {...pageCopy.events} />
     <div className="filter-bar" aria-label="Event categories">{filters.map((item) => <button key={item} className={filter === item ? "is-selected" : ""} onClick={() => setFilter(item)}>{item}</button>)}</div>
-    <section className="event-list">{matchingEvents.map((event, index) => <motion.article className={`event-row ${event.featured ? "has-featured" : ""}`} key={event.title} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.05, duration: 0.2 }}><div className="event-row-number">0{index + 1}</div><div className={`event-row-art ${event.featured ? "has-art" : ""}`}><span>{event.group}</span></div><div className="event-row-main"><p>{event.category}</p><h2>{event.title}</h2><span>{event.summary}</span></div><dl><div><dt>WHEN</dt><dd>{event.date}</dd></div><div><dt>WHERE</dt><dd>{event.venue}</dd></div><div><dt>ROOM</dt><dd>{event.people} PEOPLE</dd></div></dl><button className="row-cta" onClick={() => toast(`${event.title} registration opens in the live portal.`)}>REGISTER <ArrowUpRight size={16} /></button></motion.article>)}</section>
+    <section className="event-list">{matchingEvents.map((event, index) => {
+      const isRegistered = registered.includes(event.title);
+      return <motion.article className={`event-row ${event.featured ? "has-featured" : ""}`} key={event.title} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.05, duration: 0.2 }}><div className="event-row-number">0{index + 1}</div><div className={`event-row-art ${event.featured ? "has-art" : ""}`}><span>{event.group}</span></div><div className="event-row-main"><p>{event.category}</p><h2>{event.title}</h2><span>{event.summary}</span></div><dl><div><dt>WHEN</dt><dd>{event.date}</dd></div><div><dt>WHERE</dt><dd>{event.venue}</dd></div><div><dt>ROOM</dt><dd>{event.people} PEOPLE</dd></div></dl><button className={`row-cta ${isRegistered ? "is-registered" : ""}`} onClick={() => toggleRegistration(event.title)}>{isRegistered ? <>REGISTERED <Check size={16} /></> : <>REGISTER <ArrowUpRight size={16} /></>}</button></motion.article>;
+    })}</section>
   </>;
 }
 
@@ -218,10 +262,14 @@ function UpdatesPage() {
 
 function NetworkPage() {
   const [query, setQuery] = useState("");
+  const [selectedPerson, setSelectedPerson] = useState<NetworkPerson | null>(null);
+  const [followedProfiles, setFollowedProfiles] = useState<string[]>([]);
   const matches = people.filter((person) => `${person.name} ${person.role} ${person.company}`.toLowerCase().includes(query.toLowerCase()));
+  const toggleFollow = (name: string) => setFollowedProfiles((current) => current.includes(name) ? current.filter((item) => item !== name) : [...current, name]);
   return <>
     <section className="network-hero"><div><PageIntro {...pageCopy.network} compact /><label className="search-field"><Search size={19} /><input aria-label="Search the network" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="SEARCH PEOPLE, TEAMS OR COMPANIES" /></label><div className="network-numbers"><span><b>184</b> ACTIVE BUILDERS</span><span><b>42</b> COMPANIES</span><span><b>17</b> CITIES</span></div></div><div className="network-art" role="img" aria-label="Abstract network structure" /></section>
-    <section className="people-grid">{matches.map((person, index) => <motion.article className="person-card" key={person.name} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.04, duration: 0.2 }}><div className="initials">{person.initials}</div><p>{person.role} / {person.company}</p><h2>{person.name}</h2><span>BATCH {person.batch}</span><button onClick={() => toast(`Opening ${person.name}’s public profile.`)}>VIEW PROFILE <ExternalLink size={14} /></button></motion.article>)}</section>
+    <section className="people-grid">{matches.map((person, index) => <motion.article className="person-card" key={person.name} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.04, duration: 0.2 }}><div className="initials">{person.initials}</div><p>{person.role} / {person.company}</p><h2>{person.name}</h2><span>BATCH {person.batch}</span><button onClick={() => setSelectedPerson(person)}>VIEW ANALYTICS <ExternalLink size={14} /></button></motion.article>)}</section>
+    <ProfileAnalytics person={selectedPerson} onClose={() => setSelectedPerson(null)} isFollowing={Boolean(selectedPerson && followedProfiles.includes(selectedPerson.name))} onToggleFollow={() => selectedPerson && toggleFollow(selectedPerson.name)} />
   </>;
 }
 
@@ -234,10 +282,51 @@ function JourneyPage() {
 }
 
 function ProfilePage() {
+  const [editing, setEditing] = useState(false);
+  const [profile, setProfile] = useState({ name: "Raghav Sharma", cohort: "A7" });
+  const [draft, setDraft] = useState(profile);
+  const saveProfile = () => {
+    setProfile(draft);
+    setEditing(false);
+    toast("Profile details saved.");
+  };
   return <>
-    <PageIntro {...pageCopy.profile} />
-    <section className="profile-layout"><article className="profile-card"><div className="profile-monogram">RS</div><p>COMPUTER SCIENCE · BATCH 2024</p><h2>Raghav Sharma</h2><span>SST24CS142</span><button onClick={() => toast("Profile editor is being prepared.")}>EDIT PROFILE <ChevronRight size={15} /></button></article><div className="profile-details"><article><span>GROUP</span><strong>A7</strong><p>YOUR CURRENT COHORT</p></article><article><span>PARTICIPATION</span><strong>78%</strong><p>ABOVE CAMPUS AVERAGE</p></article><article><span>LAST CHECK-IN</span><strong>04 AUG</strong><p>AI PRODUCT SPRINT</p></article><article className="profile-note"><Sparkles size={20} /><div><span>NEXT UNLOCK</span><strong>Builder’s circle</strong><p>Attend two more live rooms to enter the September cohort.</p></div></article></div></section>
+    <PageIntro eyebrow={pageCopy.profile.eyebrow} title={`${profile.name}.`} description={pageCopy.profile.description} />
+    <section className="profile-layout"><article className="profile-card"><div className="profile-monogram">RS</div><p>COMPUTER SCIENCE · BATCH 2024</p><h2>{profile.name}</h2><span>SST24CS142</span><button onClick={() => editing ? saveProfile() : setEditing(true)}>{editing ? <>SAVE PROFILE <Check size={15} /></> : <>EDIT PROFILE <ChevronRight size={15} /></>}</button>{editing && <div className="profile-editor"><label>PREFERRED NAME<input value={draft.name} onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))} /></label><label>GROUP<input value={draft.cohort} onChange={(event) => setDraft((current) => ({ ...current, cohort: event.target.value.toUpperCase() }))} /></label><button type="button" onClick={() => { setDraft(profile); setEditing(false); }}>CANCEL</button></div>}</article><div className="profile-details"><article><span>GROUP</span><strong>{profile.cohort}</strong><p>YOUR CURRENT COHORT</p></article><article><span>PARTICIPATION</span><strong>78%</strong><p>ABOVE CAMPUS AVERAGE</p></article><article><span>LAST CHECK-IN</span><strong>04 AUG</strong><p>AI PRODUCT SPRINT</p></article><article className="profile-note"><Sparkles size={20} /><div><span>NEXT UNLOCK</span><strong>Builder’s circle</strong><p>Attend two more live rooms to enter the September cohort.</p></div></article></div></section>
   </>;
+}
+
+function ProfileAnalytics({ person, onClose, isFollowing, onToggleFollow }: { person: NetworkPerson | null; onClose: () => void; isFollowing: boolean; onToggleFollow: () => void }) {
+  useEffect(() => {
+    if (!person) return;
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [person, onClose]);
+
+  if (!person) return null;
+  const copyProfileLink = () => {
+    void navigator.clipboard?.writeText(`${window.location.origin}/network/${person.name.toLowerCase().replaceAll(" ", "-")}`);
+    toast(`${person.name}’s profile link copied.`);
+  };
+
+  return (
+    <div className="analytics-overlay" role="presentation" onMouseDown={onClose}>
+      <motion.section className="analytics-sheet" role="dialog" aria-modal="true" aria-labelledby="analytics-title" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 18 }} transition={{ duration: 0.22 }} onMouseDown={(event) => event.stopPropagation()}>
+        <header className="analytics-header"><div><p>NETWORK PROFILE / ANALYTICS</p><h2 id="analytics-title">{person.name}</h2><span>{person.role} · {person.company} · BATCH {person.batch}</span></div><button className="analytics-close" onClick={onClose} aria-label="Close profile analytics"><X size={19} /></button></header>
+        <div className="analytics-summary"><div className="analytics-monogram">{person.initials}</div><div className="analytics-context"><span>KNOWN FOR</span><strong>{person.analytics.specialty}</strong><p>{person.analytics.activity}</p></div><div className="analytics-rank"><span>NETWORK RANK</span><strong>{person.analytics.rank}</strong><p>BY PARTICIPATION</p></div></div>
+        <section className="analytics-metrics" aria-label={`${person.name} analytics`}><Metric icon={<Activity size={17} />} label="Participation" value={`${person.analytics.participation}%`} detail="LAST 90 DAYS" /><Metric icon={<CalendarCheck2 size={17} />} label="Events" value={String(person.analytics.events)} detail="ATTENDED" /><Metric icon={<Network size={17} />} label="Connections" value={String(person.analytics.connections)} detail="IN NETWORK" /><Metric icon={<Sparkles size={17} />} label="Sessions" value={String(person.analytics.sessions)} detail="LED / MENTORED" /></section>
+        <section className="momentum-panel"><div className="analytics-section-heading"><div><p>PARTICIPATION MOMENTUM</p><h3>Six-month activity signal</h3></div><span>MAR — AUG</span></div><div className="momentum-chart">{person.analytics.momentum.map((value, index) => <div key={`${person.name}-${value}-${index}`}><i style={{ height: `${value}%` }} /><span>{["MAR", "APR", "MAY", "JUN", "JUL", "AUG"][index]}</span></div>)}</div></section>
+        <footer className="analytics-actions"><button className="analytics-quiet-action" onClick={copyProfileLink}>COPY PROFILE LINK <ExternalLink size={15} /></button><button className={`analytics-follow-action ${isFollowing ? "is-following" : ""}`} onClick={onToggleFollow}>{isFollowing ? <>FOLLOWING <Check size={15} /></> : <>FOLLOW PROFILE <Plus size={15} /></>}</button></footer>
+      </motion.section>
+    </div>
+  );
+}
+
+function Metric({ icon, label, value, detail }: { icon: React.ReactNode; label: string; value: string; detail: string }) {
+  return <article className="analytics-metric"><span className="metric-icon">{icon}</span><p>{label}</p><strong>{value}</strong><i>{detail}</i></article>;
 }
 
 function PageIntro({ eyebrow, title, description, compact = false }: { eyebrow: string; title: string; description: string; compact?: boolean }) {
