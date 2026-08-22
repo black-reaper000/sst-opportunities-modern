@@ -258,6 +258,73 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--sage-dark);
 .profile-note strong { display: block; margin: 4px 0 6px; font-family: var(--display); font-size: 22px; letter-spacing: -.05em; }
 .profile-note p { color: #65716a; font-family: var(--body); font-size: 13px; font-weight: 500; letter-spacing: 0; line-height: 1.55; }
 
+/* Firebase-backed opportunity states retain the established editorial system while making real data operations explicit. */
+.auth-stage { display: grid; min-height: 100vh; place-items: center; padding: 24px; background: linear-gradient(135deg, #e8eeeb 0%, #f8faf9 55%, #dfe7e2 100%); }
+.auth-panel { width: min(660px, 100%); padding: clamp(28px, 6vw, 62px); border: 1px solid var(--hairline); background: rgba(251,252,251,.88); box-shadow: 0 30px 90px rgba(23,27,26,.1); }
+.auth-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 42px; }
+.auth-brand img { width: 40px; height: 40px; object-fit: contain; }
+.auth-brand span, .auth-panel small { color: var(--sage-dark); font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .1em; }
+.auth-panel h1 { max-width: 570px; margin: 12px 0 18px; font-family: var(--display); font-size: clamp(42px, 6vw, 72px); line-height: .91; letter-spacing: -.08em; }
+.auth-panel > p:not(.section-label):not(.auth-error) { max-width: 520px; margin: 0 0 28px; color: #5f6b64; font-size: 15px; line-height: 1.7; }
+.auth-panel > small { display: block; margin-top: 22px; }
+.auth-error { margin: 18px 0 0; color: #aa3030; font-size: 13px; line-height: 1.5; }
+.loading-panel { display: grid; justify-items: center; gap: 16px; padding: 54px; text-align: center; }
+.loading-panel svg { color: var(--sage-dark); }
+.loading-panel p { margin: 0; font-family: var(--mono); font-size: 10px; font-weight: 600; letter-spacing: .1em; }
+.onboarding-panel { width: min(820px, 100%); }
+.onboarding-form, .admin-form { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 13px; }
+.onboarding-form label, .admin-form label, .admin-fields label { display: grid; gap: 6px; color: var(--sage-dark); font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .08em; }
+.onboarding-form input, .onboarding-form select, .admin-form input, .admin-form select, .admin-form textarea, .admin-fields input, .admin-fields select, .admin-fields textarea, .discovery-controls select { width: 100%; min-height: 43px; padding: 0 11px; border: 1px solid var(--hairline); border-radius: 0; outline: 0; color: var(--ink); background: #fff; font-family: var(--body); font-size: 13px; }
+.onboarding-form textarea, .admin-form textarea, .admin-fields textarea { min-height: 90px; padding-top: 10px; resize: vertical; }
+.onboarding-form label:nth-child(1), .onboarding-form label:nth-child(2), .onboarding-form button { grid-column: 1 / -1; }
+.onboarding-form button, .admin-form > .solid-action { width: fit-content; margin-top: 10px; }
+.firebase-hero .hero-index { border-color: rgba(23,27,26,.7); }
+.live-list { display: grid; gap: 1px; margin-top: 26px; background: var(--hairline); }
+.live-event-line { display: grid; grid-template-columns: 120px 1fr auto; gap: 12px; padding: 14px; background: var(--paper); }
+.live-event-line span, .live-event-line i { color: var(--sage-dark); font-family: var(--mono); font-size: 9px; font-style: normal; font-weight: 600; letter-spacing: .05em; }
+.live-event-line strong { font-family: var(--display); letter-spacing: -.04em; }
+.empty-state { display: grid; justify-items: start; gap: 13px; padding: 24px 0; color: #68736d; }
+.empty-state p { margin: 0; font-size: 13px; line-height: 1.6; }
+.empty-state button { display: inline-flex; align-items: center; gap: 5px; padding: 0; color: var(--ink); background: transparent; font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .08em; }
+.discovery-controls { display: grid; grid-template-columns: minmax(220px,1.2fr) repeat(2,minmax(145px,.5fr)) auto; gap: 10px; align-items: center; margin-bottom: 18px; }
+.discovery-controls .search-field { max-width: none; margin: 0; }
+.toggle-filter { display: inline-flex !important; align-items: center; gap: 7px; min-height: 43px; padding: 0 12px; color: var(--ink) !important; background: #f3f6f4; font-family: var(--mono) !important; font-size: 9px !important; font-weight: 600; letter-spacing: .06em; white-space: nowrap; }
+.toggle-filter input { width: auto !important; min-height: auto !important; padding: 0 !important; accent-color: var(--sage-dark); }
+.row-cta:disabled { cursor: not-allowed; opacity: .72; }
+.registration-confirmed { display: inline-flex; align-items: center; align-self: center; gap: 6px; padding: 10px; color: var(--sage-dark); background: #dbe4de; font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .06em; }
+.club-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 1px; background: var(--hairline); border: 1px solid var(--hairline); }
+.club-card { display: flex; flex-direction: column; min-height: 220px; padding: 22px; background: var(--paper); transition: transform 180ms var(--ease-out), background-color 180ms var(--ease-out); }
+.club-card:hover { background: #fff; transform: translateY(-3px); }
+.club-card > span, .club-card button { font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .07em; }
+.club-card > span { color: var(--sage-dark); }
+.club-card h2 { margin: 16px 0 10px; font-family: var(--display); font-size: 25px; line-height: .95; letter-spacing: -.06em; }
+.club-card p { margin: 0; color: #69736e; font-size: 13px; line-height: 1.55; }
+.club-card button { display: inline-flex; align-items: center; gap: 5px; width: fit-content; margin-top: auto; padding: 0; color: var(--ink); background: transparent; }
+.update-copy em { width: fit-content; padding: 4px 6px; color: var(--sage-dark); background: #e9efeb; font-family: var(--mono); font-size: 8px; font-style: normal; font-weight: 600; letter-spacing: .07em; }
+.profile-email { max-width: 100%; overflow: hidden; font-size: 19px !important; text-overflow: ellipsis; }
+.admin-metrics { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 1px; margin-bottom: 16px; background: var(--hairline); border: 1px solid var(--hairline); }
+.admin-metrics article { display: grid; gap: 12px; min-height: 126px; padding: 20px; background: var(--paper); }
+.admin-metrics span { color: var(--sage-dark); font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .08em; }
+.admin-metrics strong { font-family: var(--display); font-size: 45px; line-height: .82; letter-spacing: -.09em; }
+.admin-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+.admin-form { padding: 24px; background: var(--paper); border: 1px solid var(--hairline); }
+.admin-form .panel-heading { grid-column: 1 / -1; margin-bottom: 6px; }
+.admin-form label:nth-of-type(1), .admin-form label:nth-of-type(2) { grid-column: 1 / -1; }
+.admin-fields { display: contents; }
+.admin-records { margin-top: 16px; padding: 24px; background: var(--paper); border: 1px solid var(--hairline); }
+.admin-records > .panel-heading { margin-bottom: 18px; }
+.admin-record { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 17px 0; border-top: 1px solid var(--hairline); }
+.admin-record p, .admin-record span { margin: 0; color: var(--sage-dark); font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .06em; }
+.admin-record h3 { margin: 7px 0; font-family: var(--display); font-size: 23px; line-height: .95; letter-spacing: -.055em; }
+.admin-record > div:last-child { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
+.admin-record button { min-height: 32px; padding: 0 9px; color: var(--ink); background: #edf1ee; font-family: var(--mono); font-size: 8px; font-weight: 600; letter-spacing: .07em; }
+.admin-record .danger-action { color: #982c2c; background: #f7e8e8; }
+.registration-sheet { width: min(720px, 100%); }
+.registration-table { display: grid; gap: 1px; padding: 24px 28px; background: var(--hairline); }
+.registration-table > div { display: grid; gap: 5px; padding: 14px; background: var(--paper); }
+.registration-table strong { font-family: var(--display); font-size: 18px; letter-spacing: -.04em; }
+.registration-table span { color: #68736d; font-family: var(--mono); font-size: 9px; line-height: 1.5; }
+
 .analytics-overlay { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 20px; background: rgba(23, 27, 26, .42); backdrop-filter: blur(4px); }
 .analytics-sheet { width: min(960px, 100%); max-height: min(760px, calc(100vh - 40px)); overflow: auto; background: var(--paper); border: 1px solid var(--hairline); box-shadow: 0 28px 80px rgba(23, 27, 26, .24); }
 .analytics-header { display: flex; justify-content: space-between; gap: 20px; padding: 26px 28px 22px; border-bottom: 1px solid var(--hairline); }
@@ -317,6 +384,11 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--sage-dark);
   .event-row { grid-template-columns: 34px 120px minmax(0, 1fr); }
   .event-row dl { grid-column: 3; grid-template-columns: repeat(3, 1fr); }
   .event-row .row-cta { grid-column: 3; justify-self: start; }
+  .club-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .discovery-controls { grid-template-columns: 1fr 1fr; }
+  .discovery-controls .search-field { grid-column: 1 / -1; }
+  .admin-metrics { grid-template-columns: 1fr 1fr; }
+  .admin-grid { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 700px) {
@@ -370,6 +442,15 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--sage-dark);
   .analytics-metric { min-height: 145px; padding: 17px; }
   .momentum-panel { padding: 22px 19px; }
   .analytics-actions { display: grid; grid-template-columns: 1fr; padding: 0 19px 20px; }
+  .onboarding-form, .admin-form { grid-template-columns: 1fr; }
+  .onboarding-form label:nth-child(1), .onboarding-form label:nth-child(2), .onboarding-form button, .admin-form label:nth-of-type(1), .admin-form label:nth-of-type(2), .admin-form .panel-heading { grid-column: auto; }
+  .discovery-controls { grid-template-columns: 1fr; }
+  .discovery-controls .search-field { grid-column: auto; }
+  .club-grid, .admin-metrics { grid-template-columns: 1fr; }
+  .live-event-line { grid-template-columns: 1fr; gap: 5px; }
+  .admin-record { align-items: flex-start; flex-direction: column; }
+  .admin-record > div:last-child { justify-content: flex-start; }
+  .registration-table { padding: 18px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

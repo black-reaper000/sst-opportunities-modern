@@ -1,334 +1,196 @@
-/* Quiet-Confidence Editorial: asymmetrical modular dashboard, graphite rules, and restrained sage signals. */
+/* Electric Scaler workspace: Firebase-backed role-aware campus operations in a responsive editorial dashboard. */
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  Activity,
   ArrowUpRight,
   Bell,
-  CalendarCheck2,
   CalendarDays,
   Check,
   ChevronRight,
-  Command,
-  Compass,
-  ExternalLink,
+  ClipboardList,
+  Download,
   LayoutDashboard,
+  LogOut,
   Menu,
-  Network,
   Plus,
   Search,
+  Settings2,
+  ShieldCheck,
   Sparkles,
-  UserRound,
+  Users,
   X,
 } from "lucide-react";
+import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type User } from "firebase/auth";
+import {
+  Timestamp,
+  collection,
+  collectionGroup,
+  deleteDoc,
+  doc,
+  getCountFromServer,
+  getDoc,
+  getDocs,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  where,
+  writeBatch,
+  type DocumentData,
+} from "firebase/firestore";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { firebaseAuth, firebaseConfigured, firestoreDb } from "@/lib/firebase";
+import { clubOptions, isSstEmail, type Club } from "@/lib/firebaseConfig";
 
-type View = "overview" | "events" | "updates" | "network" | "journey" | "profile";
+type View = "overview" | "events" | "your-events" | "clubs" | "announcements" | "profile" | "admin";
+type Role = "student" | "admin";
+type UserProfile = { name: string; email: string; rollNo: string; batch: string; group: string; phone?: string; role: Role };
+type OpportunityEvent = { id: string; title: string; description: string; club: Club; venue: string; eventDate: Timestamp; registrationDeadline: Timestamp; bannerImage?: string; organizerName: string; createdBy: string; createdAt?: Timestamp; status: "upcoming" | "completed" };
+type Announcement = { id: string; title: string; message: string; club: Club; createdAt?: Timestamp; createdBy: string; pinned: boolean };
+type Registration = { id: string; eventId: string; uid: string; name: string; email: string; rollNo: string; batch: string; group: string; registeredAt?: Timestamp };
+type EventForm = { title: string; description: string; club: Club; venue: string; eventDate: string; registrationDeadline: string; bannerImage: string; organizerName: string; status: "upcoming" | "completed"; announcementMessage: string };
 
-type NetworkPerson = {
-  name: string;
-  initials: string;
-  role: string;
-  company: string;
-  batch: string;
-  analytics: {
-    participation: number;
-    events: number;
-    connections: number;
-    sessions: number;
-    momentum: number[];
-    specialty: string;
-    activity: string;
-    rank: string;
-  };
-};
-
-const navItems: { id: View; label: string; icon: React.ReactNode }[] = [
+const navBase: { id: Exclude<View, "admin">; label: string; icon: React.ReactNode }[] = [
   { id: "overview", label: "Overview", icon: <LayoutDashboard size={18} /> },
   { id: "events", label: "Events", icon: <CalendarDays size={18} /> },
-  { id: "updates", label: "Updates", icon: <Bell size={18} /> },
-  { id: "network", label: "Network", icon: <Network size={18} /> },
-  { id: "journey", label: "My journey", icon: <Compass size={18} /> },
-  { id: "profile", label: "Profile", icon: <UserRound size={18} /> },
+  { id: "your-events", label: "Your events", icon: <ClipboardList size={18} /> },
+  { id: "clubs", label: "Club explorer", icon: <Users size={18} /> },
+  { id: "announcements", label: "Announcements", icon: <Bell size={18} /> },
+  { id: "profile", label: "Profile", icon: <Settings2 size={18} /> },
 ];
 
-const pageCopy: Record<View, { eyebrow: string; title: string; description: string }> = {
-  overview: { eyebrow: "Monday · 05 August", title: "Make this week count.", description: "A precise view of the rooms, teams and conversations worth showing up for." },
-  events: { eyebrow: "Event board", title: "Where your week opens up.", description: "Focused rooms for building, competing, learning and meeting people who move you forward." },
-  updates: { eyebrow: "Official channel", title: "The things you should know.", description: "Important campus information, without the group-chat overflow." },
-  network: { eyebrow: "Scaler network", title: "Closer than a cold email.", description: "Find engineers, founders and builders across the Scaler ecosystem." },
-  journey: { eyebrow: "Personal index", title: "Your momentum, recorded.", description: "Every room you committed to and every milestone you unlocked." },
-  profile: { eyebrow: "Student record", title: "Raghav Sharma.", description: "Your current participation record at SST." },
-};
-
-const events = [
-  { title: "Gradient Rush", category: "Hackathon", group: "AI Club", date: "TODAY · 21:00", venue: "2ND FLOOR", people: "148", summary: "Build something impossible in twelve hours.", featured: true },
-  { title: "Founder Signal", category: "Talk", group: "E-Cell", date: "TOMORROW · 18:30", venue: "MAIN ATRIUM", people: "212", summary: "A candid evening with people turning code into companies.", featured: false },
-  { title: "Systems Under Pressure", category: "Competitive programming", group: "CP Guild", date: "FRI · 20:00", venue: "LAB 04", people: "89", summary: "Elegant constraints, brutal edge cases, one fast room.", featured: false },
-  { title: "Ship With Agents", category: "Workshop", group: "Product Studio", date: "SAT · 11:00", venue: "INNOVATION BAY", people: "176", summary: "Design, prompt and deploy your first agentic workflow.", featured: false },
-];
-
-const updates = [
-  ["VENUE CHANGED", "Gradient Rush moves to the 2nd Floor project studio for better mentor access.", "12 MIN AGO", true],
-  ["DEADLINE EXTENDED", "Founder Signal registrations now close tomorrow at 08:00.", "1 HR AGO", true],
-  ["RESULTS PUBLISHED", "The AI Product Sprint leaderboard is live for all participating teams.", "YESTERDAY", false],
-  ["MENTORSHIP SCHEDULE", "This week pairs product, systems and startup mentors across three evenings.", "MONDAY", false],
-] as const;
-
-const people: NetworkPerson[] = [
-  { name: "Aarav Mehta", initials: "AM", role: "SWE INTERN", company: "GOOGLE", batch: "2025", analytics: { participation: 94, events: 18, connections: 254, sessions: 12, momentum: [42, 56, 49, 76, 80, 92], specialty: "Distributed systems", activity: "Most active in hackathons", rank: "TOP 8%" } },
-  { name: "Ira Nair", initials: "IN", role: "PRODUCT ENGINEER", company: "RAZORPAY", batch: "2024", analytics: { participation: 88, events: 22, connections: 198, sessions: 16, momentum: [51, 67, 58, 73, 86, 85], specialty: "Product discovery", activity: "Leads founder sessions", rank: "TOP 12%" } },
-  { name: "Rohan Iyer", initials: "RI", role: "FOUNDER", company: "STEALTH AI", batch: "2023", analytics: { participation: 82, events: 14, connections: 317, sessions: 9, momentum: [38, 43, 61, 69, 74, 81], specialty: "Company building", activity: "Highest mentor response rate", rank: "TOP 15%" } },
-  { name: "Maya Rao", initials: "MR", role: "BACKEND ENGINEER", company: "MICROSOFT", batch: "2025", analytics: { participation: 91, events: 19, connections: 226, sessions: 14, momentum: [48, 52, 70, 76, 84, 90], specialty: "Platform engineering", activity: "Most consistent weekly streak", rank: "TOP 9%" } },
-  { name: "Ishita Paul", initials: "IP", role: "DESIGN TECHNOLOGIST", company: "SWIGGY", batch: "2024", analytics: { participation: 86, events: 17, connections: 241, sessions: 11, momentum: [44, 63, 67, 60, 79, 86], specialty: "Design systems", activity: "Most cross-club collaborations", rank: "TOP 14%" } },
-  { name: "Kabir Sen", initials: "KS", role: "SRE", company: "AMAZON", batch: "2023", analytics: { participation: 79, events: 15, connections: 189, sessions: 10, momentum: [36, 45, 56, 64, 59, 78], specialty: "Reliability engineering", activity: "Most systems sessions attended", rank: "TOP 19%" } },
-];
-
-const journey = [
-  ["ACTIVE", "Gradient Rush", "Your team is confirmed for tonight.", "01"],
-  ["NEXT", "Founder Signal", "Calendar locked for tomorrow evening.", "02"],
-  ["COMPLETE", "AI Product Sprint", "Certificate unlocked after final demo.", "03"],
-  ["COMPLETE", "Systems Jam", "Solved eight of ten reliability challenges.", "04"],
-] as const;
-
-const rise = { initial: { opacity: 0, y: 14 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -8 }, transition: { duration: 0.24 } };
+const viewLabels: Record<View, string> = { overview: "Campus command", events: "Event discovery", "your-events": "Your registrations", clubs: "Club explorer", announcements: "Official channel", profile: "Student record", admin: "Administration" };
+const emptyEventForm: EventForm = { title: "", description: "", club: "E-CELL", venue: "", eventDate: "", registrationDeadline: "", bannerImage: "", organizerName: "", status: "upcoming", announcementMessage: "" };
 
 export default function Home() {
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [authError, setAuthError] = useState("");
   const [view, setView] = useState<View>("overview");
   const [mobileOpen, setMobileOpen] = useState(false);
-
-  const changeView = (next: View) => {
-    setView(next);
-    setMobileOpen(false);
-  };
+  const [events, setEvents] = useState<OpportunityEvent[]>([]);
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [registrations, setRegistrations] = useState<Registration[]>([]);
 
   useEffect(() => {
-    const handleShortcut = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target?.tagName === "INPUT" || target?.tagName === "TEXTAREA") return;
-      const shortcuts: Record<string, View> = { o: "overview", e: "events", u: "updates", n: "network", j: "journey", p: "profile" };
-      const next = shortcuts[event.key.toLowerCase()];
-      if (next) {
-        event.preventDefault();
-        changeView(next);
-      }
-    };
-    window.addEventListener("keydown", handleShortcut);
-    return () => window.removeEventListener("keydown", handleShortcut);
+    const auth = firebaseAuth;
+    const db = firestoreDb;
+    if (!auth || !db) { setLoading(false); return; }
+    return onAuthStateChanged(auth, async (user) => {
+      if (!user) { setFirebaseUser(null); setProfile(null); setLoading(false); return; }
+      if (!isSstEmail(user.email)) { await signOut(auth); setAuthError("Only @sst.scaler.com Google accounts can access SST Opportunities."); setLoading(false); return; }
+      setFirebaseUser(user);
+      const profileSnapshot = await getDoc(doc(db, "users", user.uid));
+      setProfile(profileSnapshot.exists() ? (profileSnapshot.data() as UserProfile) : null);
+      setLoading(false);
+    });
   }, []);
 
-  return (
-    <div className="dashboard-shell">
-      <Sidebar active={view} onChange={changeView} mobileOpen={mobileOpen} onClose={() => setMobileOpen(false)} />
-      <div className="main-area">
-        <header className="topline">
-          <button className="mobile-menu" aria-label="Open navigation" onClick={() => setMobileOpen(true)}><Menu size={20} /></button>
-          <div className="breadcrumb"><span>SST / OPPORTUNITIES</span><i /> <span>{pageCopy[view].eyebrow}</span></div>
-          <div className="top-actions">
-            <button aria-label="Open notifications" className="quiet-icon" onClick={() => toast("No new alerts — you’re up to date.")}><Bell size={18} /><b /></button>
-            <button className="profile-chip" onClick={() => changeView("profile")}><span>RS</span><strong>RAGHAV</strong></button>
-          </div>
-        </header>
-
-        <AnimatePresence mode="wait">
-          <motion.main key={view} className="page-canvas" {...rise}>
-            {view === "overview" && <Overview onNavigate={changeView} />}
-            {view === "events" && <EventsPage />}
-            {view === "updates" && <UpdatesPage />}
-            {view === "network" && <NetworkPage />}
-            {view === "journey" && <JourneyPage />}
-            {view === "profile" && <ProfilePage />}
-          </motion.main>
-        </AnimatePresence>
-      </div>
-    </div>
-  );
-}
-
-function Sidebar({ active, onChange, mobileOpen, onClose }: { active: View; onChange: (value: View) => void; mobileOpen: boolean; onClose: () => void }) {
-  return (
-    <>
-      <button className={`mobile-scrim ${mobileOpen ? "is-visible" : ""}`} onClick={onClose} aria-label="Close navigation" />
-      <aside className={`sidebar ${mobileOpen ? "is-mobile-open" : ""}`}>
-        <div className="brand-lockup">
-          <img src="/manus-storage/sst-orbit-mark_bf8964ea.png" alt="SST Opportunities" />
-          <div><strong>SST</strong><span>OPPORTUNITIES</span></div>
-          <button className="mobile-close" aria-label="Close navigation" onClick={onClose}><X size={18} /></button>
-        </div>
-        <nav aria-label="Primary navigation">
-          {navItems.map((item, index) => (
-            <button key={item.id} className={`side-link ${active === item.id ? "is-active" : ""}`} onClick={() => onChange(item.id)}>
-              <span className="side-index">0{index + 1}</span>{item.icon}<span>{item.label}</span><ChevronRight size={15} className="side-chevron" />
-            </button>
-          ))}
-        </nav>
-        <div className="sidebar-footer">
-          <p>YOUR CURRENT STREAK</p>
-          <strong>06 <span>WEEKS</span></strong>
-          <div className="streak-line"><i /><i /><i /><i /><i /><i /><i /></div>
-          <button onClick={() => toast("Keyboard shortcuts: O Overview · E Events · U Updates · N Network · J Journey · P Profile")}>OPEN SHORTCUTS <Command size={14} /></button>
-        </div>
-      </aside>
-    </>
-  );
-}
-
-function Overview({ onNavigate }: { onNavigate: (view: View) => void }) {
-  return (
-    <>
-      <section className="hero-panel">
-        <div className="hero-copy">
-          <p className="section-label">{pageCopy.overview.eyebrow}</p>
-          <h1>{pageCopy.overview.title}</h1>
-          <p className="hero-description">{pageCopy.overview.description}</p>
-          <div className="hero-actions">
-            <button className="solid-action" onClick={() => onNavigate("events")}>EXPLORE EVENTS <ArrowUpRight size={17} /></button>
-            <button className="text-action" onClick={() => onNavigate("updates")}>SEE THE LATEST <ChevronRight size={17} /></button>
-          </div>
-        </div>
-        <div className="hero-art" role="img" aria-label="Abstract campus opportunity network sculpture" />
-        <div className="hero-index"><span>OPPORTUNITY INDEX</span><strong>07.4</strong><i>+1.2 THIS WEEK</i></div>
-      </section>
-
-      <section className="overview-grid">
-        <article className="panel contribution-panel">
-          <PanelHeading eyebrow="CONTRIBUTION HISTORY" title="6 moments of momentum" action="FULL REPORT" onAction={() => onNavigate("journey")} />
-          <div className="bar-chart" aria-label="Contribution history for the past six months">
-            {[52, 76, 61, 90, 49, 96].map((height, index) => <div key={height} className="bar-column"><i style={{ height: `${height}%` }} /><span>{["MAR", "APR", "MAY", "JUN", "JUL", "AUG"][index]}</span></div>)}
-          </div>
-          <div className="mini-summary-row">
-            <div><span>UPCOMING</span><strong>GRADIENT<br />RUSH</strong><small>TONIGHT · 21:00</small></div>
-            <div><span>FOCUS</span><strong>BUILD<br />IN PUBLIC</strong><small>WEEK 06</small></div>
-          </div>
-        </article>
-
-        <article className="panel pulse-panel">
-          <PanelHeading eyebrow="CAMPUS PULSE" title="A clear week ahead" />
-          <div className="pulse-number"><strong>12</strong><span>LIVE<br />EVENTS</span></div>
-          <div className="pulse-list">
-            <p><span>03</span> DEADLINES THIS WEEK</p>
-            <p><span>184</span> BUILDERS IN THE NETWORK</p>
-            <p><span>07</span> NEW OPPORTUNITIES TODAY</p>
-          </div>
-          <button className="square-action" onClick={() => onNavigate("events")}>OPEN BOARD <ArrowUpRight size={16} /></button>
-        </article>
-
-        <article className="feature-event">
-          <div className="event-art" role="img" aria-label="Abstract event artwork" />
-          <div className="feature-event-info"><span>AI CLUB / HACKATHON</span><h2>Gradient<br />Rush</h2><p>BUILD SOMETHING IMPOSSIBLE IN 12 HOURS.</p><button onClick={() => onNavigate("events")}>OPEN BRIEF <ArrowUpRight size={16} /></button></div>
-        </article>
-
-        <article className="panel update-panel">
-          <PanelHeading eyebrow="OFFICIAL UPDATES" title="The signals that matter" action="VIEW ALL" onAction={() => onNavigate("updates")} />
-          <div className="compact-updates">
-            {updates.slice(0, 3).map(([title, copy, time, unread]) => <button key={title} onClick={() => onNavigate("updates")}><i className={unread ? "is-new" : ""} /><div><strong>{title}</strong><span>{copy}</span></div><em>{time}</em></button>)}
-          </div>
-        </article>
-      </section>
-    </>
-  );
-}
-
-function PanelHeading({ eyebrow, title, action, onAction }: { eyebrow: string; title: string; action?: string; onAction?: () => void }) {
-  return <header className="panel-heading"><div><p>{eyebrow}</p><h2>{title}</h2></div>{action && <button onClick={onAction}>{action} <ArrowUpRight size={14} /></button>}</header>;
-}
-
-function EventsPage() {
-  const [filter, setFilter] = useState("ALL");
-  const [registered, setRegistered] = useState<string[]>([]);
-  const filters = ["ALL", "HACKATHON", "WORKSHOP", "TALK", "COMPETITIVE PROGRAMMING"];
-  const matchingEvents = useMemo(() => filter === "ALL" ? events : events.filter((event) => event.category.toUpperCase() === filter), [filter]);
-  const toggleRegistration = (title: string) => {
-    const exists = registered.includes(title);
-    setRegistered((current) => exists ? current.filter((item) => item !== title) : [...current, title]);
-    toast(exists ? `Registration cancelled for ${title}.` : `You’re registered for ${title}.`);
-  };
-  return <>
-    <PageIntro {...pageCopy.events} />
-    <div className="filter-bar" aria-label="Event categories">{filters.map((item) => <button key={item} className={filter === item ? "is-selected" : ""} onClick={() => setFilter(item)}>{item}</button>)}</div>
-    <section className="event-list">{matchingEvents.map((event, index) => {
-      const isRegistered = registered.includes(event.title);
-      return <motion.article className={`event-row ${event.featured ? "has-featured" : ""}`} key={event.title} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.05, duration: 0.2 }}><div className="event-row-number">0{index + 1}</div><div className={`event-row-art ${event.featured ? "has-art" : ""}`}><span>{event.group}</span></div><div className="event-row-main"><p>{event.category}</p><h2>{event.title}</h2><span>{event.summary}</span></div><dl><div><dt>WHEN</dt><dd>{event.date}</dd></div><div><dt>WHERE</dt><dd>{event.venue}</dd></div><div><dt>ROOM</dt><dd>{event.people} PEOPLE</dd></div></dl><button className={`row-cta ${isRegistered ? "is-registered" : ""}`} onClick={() => toggleRegistration(event.title)}>{isRegistered ? <>REGISTERED <Check size={16} /></> : <>REGISTER <ArrowUpRight size={16} /></>}</button></motion.article>;
-    })}</section>
-  </>;
-}
-
-function UpdatesPage() {
-  return <>
-    <PageIntro {...pageCopy.updates} />
-    <section className="updates-board">{updates.map(([title, copy, time, unread], index) => <motion.article key={title} className={`update-row ${unread ? "is-unread" : ""}`} initial={{ opacity: 0, x: -14 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: index * 0.06, duration: 0.22 }}><div className="update-sequence">{String(index + 1).padStart(2, "0")}</div><div className="update-copy"><p>{time} {unread && <b>NEW</b>}</p><h2>{title}</h2><span>{copy}</span></div><button onClick={() => toast("The complete update has been opened.")} aria-label={`Open ${title}`}><ArrowUpRight size={19} /></button></motion.article>)}</section>
-  </>;
-}
-
-function NetworkPage() {
-  const [query, setQuery] = useState("");
-  const [selectedPerson, setSelectedPerson] = useState<NetworkPerson | null>(null);
-  const [followedProfiles, setFollowedProfiles] = useState<string[]>([]);
-  const matches = people.filter((person) => `${person.name} ${person.role} ${person.company}`.toLowerCase().includes(query.toLowerCase()));
-  const toggleFollow = (name: string) => setFollowedProfiles((current) => current.includes(name) ? current.filter((item) => item !== name) : [...current, name]);
-  return <>
-    <section className="network-hero"><div><PageIntro {...pageCopy.network} compact /><label className="search-field"><Search size={19} /><input aria-label="Search the network" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="SEARCH PEOPLE, TEAMS OR COMPANIES" /></label><div className="network-numbers"><span><b>184</b> ACTIVE BUILDERS</span><span><b>42</b> COMPANIES</span><span><b>17</b> CITIES</span></div></div><div className="network-art" role="img" aria-label="Abstract network structure" /></section>
-    <section className="people-grid">{matches.map((person, index) => <motion.article className="person-card" key={person.name} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.04, duration: 0.2 }}><div className="initials">{person.initials}</div><p>{person.role} / {person.company}</p><h2>{person.name}</h2><span>BATCH {person.batch}</span><button onClick={() => setSelectedPerson(person)}>VIEW ANALYTICS <ExternalLink size={14} /></button></motion.article>)}</section>
-    <ProfileAnalytics person={selectedPerson} onClose={() => setSelectedPerson(null)} isFollowing={Boolean(selectedPerson && followedProfiles.includes(selectedPerson.name))} onToggleFollow={() => selectedPerson && toggleFollow(selectedPerson.name)} />
-  </>;
-}
-
-function JourneyPage() {
-  return <>
-    <PageIntro {...pageCopy.journey} />
-    <section className="journey-summary"><div><span>EVENTS ATTENDED</span><strong>31</strong><i>THIS YEAR</i></div><div><span>BUILDER SCORE</span><strong>07.4</strong><i>+1.2 THIS MONTH</i></div><div><span>CERTIFICATES</span><strong>06</strong><i>UNLOCKED</i></div></section>
-    <section className="journey-list">{journey.map(([status, title, copy, number], index) => <motion.article key={title} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.06, duration: 0.2 }}><span className="journey-number">{number}</span><div><p>{status}</p><h2>{title}</h2><span>{copy}</span></div><button onClick={() => toast(`${title} record opened.`)}>OPEN <ArrowUpRight size={16} /></button></motion.article>)}</section>
-  </>;
-}
-
-function ProfilePage() {
-  const [editing, setEditing] = useState(false);
-  const [profile, setProfile] = useState({ name: "Raghav Sharma", cohort: "A7" });
-  const [draft, setDraft] = useState(profile);
-  const saveProfile = () => {
-    setProfile(draft);
-    setEditing(false);
-    toast("Profile details saved.");
-  };
-  return <>
-    <PageIntro eyebrow={pageCopy.profile.eyebrow} title={`${profile.name}.`} description={pageCopy.profile.description} />
-    <section className="profile-layout"><article className="profile-card"><div className="profile-monogram">RS</div><p>COMPUTER SCIENCE · BATCH 2024</p><h2>{profile.name}</h2><span>SST24CS142</span><button onClick={() => editing ? saveProfile() : setEditing(true)}>{editing ? <>SAVE PROFILE <Check size={15} /></> : <>EDIT PROFILE <ChevronRight size={15} /></>}</button>{editing && <div className="profile-editor"><label>PREFERRED NAME<input value={draft.name} onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))} /></label><label>GROUP<input value={draft.cohort} onChange={(event) => setDraft((current) => ({ ...current, cohort: event.target.value.toUpperCase() }))} /></label><button type="button" onClick={() => { setDraft(profile); setEditing(false); }}>CANCEL</button></div>}</article><div className="profile-details"><article><span>GROUP</span><strong>{profile.cohort}</strong><p>YOUR CURRENT COHORT</p></article><article><span>PARTICIPATION</span><strong>78%</strong><p>ABOVE CAMPUS AVERAGE</p></article><article><span>LAST CHECK-IN</span><strong>04 AUG</strong><p>AI PRODUCT SPRINT</p></article><article className="profile-note"><Sparkles size={20} /><div><span>NEXT UNLOCK</span><strong>Builder’s circle</strong><p>Attend two more live rooms to enter the September cohort.</p></div></article></div></section>
-  </>;
-}
-
-function ProfileAnalytics({ person, onClose, isFollowing, onToggleFollow }: { person: NetworkPerson | null; onClose: () => void; isFollowing: boolean; onToggleFollow: () => void }) {
   useEffect(() => {
-    if (!person) return;
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleEscape);
-    return () => window.removeEventListener("keydown", handleEscape);
-  }, [person, onClose]);
+    if (!firestoreDb || !firebaseUser || !profile) return;
+    const stopEvents = onSnapshot(collection(firestoreDb, "events"), (snapshot) => setEvents(snapshot.docs.map((item) => ({ id: item.id, ...item.data() } as OpportunityEvent))));
+    const stopAnnouncements = onSnapshot(collection(firestoreDb, "announcements"), (snapshot) => setAnnouncements(snapshot.docs.map((item) => ({ id: item.id, ...item.data() } as Announcement))));
+    const stopRegistrations = onSnapshot(query(collectionGroup(firestoreDb, "registrations"), where("uid", "==", firebaseUser.uid)), (snapshot) => setRegistrations(snapshot.docs.map((item) => ({ id: item.id, eventId: item.ref.parent.parent?.id ?? "", ...item.data() } as Registration))));
+    return () => { stopEvents(); stopAnnouncements(); stopRegistrations(); };
+  }, [firebaseUser, profile]);
 
-  if (!person) return null;
-  const copyProfileLink = () => {
-    void navigator.clipboard?.writeText(`${window.location.origin}/network/${person.name.toLowerCase().replaceAll(" ", "-")}`);
-    toast(`${person.name}’s profile link copied.`);
+  const signIn = async () => {
+    if (!firebaseAuth) return;
+    setAuthError("");
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    try {
+      const result = await signInWithPopup(firebaseAuth, provider);
+      if (!isSstEmail(result.user.email)) { await signOut(firebaseAuth); setAuthError("Access denied. Use your @sst.scaler.com Google account."); }
+    } catch (error) {
+      const code = typeof error === "object" && error && "code" in error ? String(error.code) : "";
+      const message = error instanceof Error ? error.message : String(error ?? "Google sign-in could not be completed.");
+      const isUnauthorizedDomain = code.includes("unauthorized-domain") || message.includes("unauthorized-domain");
+      setAuthError(isUnauthorizedDomain ? `This site’s domain is not yet authorized in Firebase Authentication. Add ${window.location.hostname} under Authentication → Settings → Authorized domains, then try again.` : message);
+    }
   };
 
-  return (
-    <div className="analytics-overlay" role="presentation" onMouseDown={onClose}>
-      <motion.section className="analytics-sheet" role="dialog" aria-modal="true" aria-labelledby="analytics-title" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 18 }} transition={{ duration: 0.22 }} onMouseDown={(event) => event.stopPropagation()}>
-        <header className="analytics-header"><div><p>NETWORK PROFILE / ANALYTICS</p><h2 id="analytics-title">{person.name}</h2><span>{person.role} · {person.company} · BATCH {person.batch}</span></div><button className="analytics-close" onClick={onClose} aria-label="Close profile analytics"><X size={19} /></button></header>
-        <div className="analytics-summary"><div className="analytics-monogram">{person.initials}</div><div className="analytics-context"><span>KNOWN FOR</span><strong>{person.analytics.specialty}</strong><p>{person.analytics.activity}</p></div><div className="analytics-rank"><span>NETWORK RANK</span><strong>{person.analytics.rank}</strong><p>BY PARTICIPATION</p></div></div>
-        <section className="analytics-metrics" aria-label={`${person.name} analytics`}><Metric icon={<Activity size={17} />} label="Participation" value={`${person.analytics.participation}%`} detail="LAST 90 DAYS" /><Metric icon={<CalendarCheck2 size={17} />} label="Events" value={String(person.analytics.events)} detail="ATTENDED" /><Metric icon={<Network size={17} />} label="Connections" value={String(person.analytics.connections)} detail="IN NETWORK" /><Metric icon={<Sparkles size={17} />} label="Sessions" value={String(person.analytics.sessions)} detail="LED / MENTORED" /></section>
-        <section className="momentum-panel"><div className="analytics-section-heading"><div><p>PARTICIPATION MOMENTUM</p><h3>Six-month activity signal</h3></div><span>MAR — AUG</span></div><div className="momentum-chart">{person.analytics.momentum.map((value, index) => <div key={`${person.name}-${value}-${index}`}><i style={{ height: `${value}%` }} /><span>{["MAR", "APR", "MAY", "JUN", "JUL", "AUG"][index]}</span></div>)}</div></section>
-        <footer className="analytics-actions"><button className="analytics-quiet-action" onClick={copyProfileLink}>COPY PROFILE LINK <ExternalLink size={15} /></button><button className={`analytics-follow-action ${isFollowing ? "is-following" : ""}`} onClick={onToggleFollow}>{isFollowing ? <>FOLLOWING <Check size={15} /></> : <>FOLLOW PROFILE <Plus size={15} /></>}</button></footer>
-      </motion.section>
+  const completeOnboarding = async (form: Omit<UserProfile, "email" | "role">) => {
+    if (!firestoreDb || !firebaseUser?.email) return;
+    await setDoc(doc(firestoreDb, "users", firebaseUser.uid), { ...form, email: firebaseUser.email, role: "student", createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    setProfile({ ...form, email: firebaseUser.email, role: "student" });
+    toast("Your SST profile is ready.");
+  };
+
+  if (!firebaseConfigured) return <ConfigRequired />;
+  if (loading) return <LoadingScreen />;
+  if (!firebaseUser) return <SignInScreen onSignIn={signIn} error={authError} />;
+  if (!profile) return <Onboarding user={firebaseUser} onSubmit={completeOnboarding} />;
+
+  const registeredEventIds = new Set(registrations.map((item) => item.eventId));
+  const switchView = (next: View) => { setView(next); setMobileOpen(false); };
+  return <div className="dashboard-shell firebase-workspace">
+    <CampusSidebar active={view} profile={profile} mobileOpen={mobileOpen} onClose={() => setMobileOpen(false)} onChange={switchView} onSignOut={() => firebaseAuth && signOut(firebaseAuth)} />
+    <div className="main-area"><header className="topline"><button className="mobile-menu" onClick={() => setMobileOpen(true)} aria-label="Open navigation"><Menu size={20} /></button><div className="breadcrumb"><span>SST / OPPORTUNITIES</span><i /><span>{viewLabels[view]}</span></div><div className="top-actions"><button className="quiet-icon" aria-label="Notifications" onClick={() => toast("Your live updates are in Announcements.")}><Bell size={18} /></button><button className="profile-chip" onClick={() => switchView("profile")}><span>{profile.name.slice(0, 2).toUpperCase()}</span><strong>{profile.name.split(" ")[0].toUpperCase()}</strong></button></div></header>
+      <AnimatePresence mode="wait"><motion.main key={view} className="page-canvas" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: .22 }}>
+        {view === "overview" && <StudentDashboard events={events} announcements={announcements} registeredIds={registeredEventIds} onNavigate={switchView} />}
+        {view === "events" && <EventsPage events={events} registeredIds={registeredEventIds} user={firebaseUser} profile={profile} />}
+        {view === "your-events" && <YourEvents events={events} registeredIds={registeredEventIds} onNavigate={switchView} />}
+        {view === "clubs" && <ClubsPage events={events} onNavigate={switchView} />}
+        {view === "announcements" && <AnnouncementsPage announcements={announcements} />}
+        {view === "profile" && <StudentProfile profile={profile} user={firebaseUser} onSave={setProfile} />}
+        {view === "admin" && profile.role === "admin" && <AdminWorkspace events={events} announcements={announcements} />}
+      </motion.main></AnimatePresence>
     </div>
-  );
+  </div>;
 }
 
-function Metric({ icon, label, value, detail }: { icon: React.ReactNode; label: string; value: string; detail: string }) {
-  return <article className="analytics-metric"><span className="metric-icon">{icon}</span><p>{label}</p><strong>{value}</strong><i>{detail}</i></article>;
+function CampusSidebar({ active, profile, mobileOpen, onClose, onChange, onSignOut }: { active: View; profile: UserProfile; mobileOpen: boolean; onClose: () => void; onChange: (view: View) => void; onSignOut: () => void }) {
+  const nav = profile.role === "admin" ? [...navBase, { id: "admin" as View, label: "Admin", icon: <ShieldCheck size={18} /> }] : navBase;
+  return <><button className={`mobile-scrim ${mobileOpen ? "is-visible" : ""}`} onClick={onClose} aria-label="Close navigation" /><aside className={`sidebar ${mobileOpen ? "is-mobile-open" : ""}`}><div className="brand-lockup"><img src="/manus-storage/sst-orbit-mark_bf8964ea.png" alt="SST Opportunities" /><div><strong>SST</strong><span>OPPORTUNITIES</span></div><button className="mobile-close" onClick={onClose} aria-label="Close navigation"><X size={18} /></button></div><nav aria-label="Campus navigation">{nav.map((item, index) => <button key={item.id} className={`side-link ${active === item.id ? "is-active" : ""}`} onClick={() => onChange(item.id)}><span className="side-index">{String(index + 1).padStart(2, "0")}</span>{item.icon}<span>{item.label}</span><ChevronRight size={15} className="side-chevron" /></button>)}</nav><div className="sidebar-footer"><p>{profile.role === "admin" ? "ADMINISTRATOR" : "SST STUDENT"}</p><strong>{profile.batch} <span>BATCH</span></strong><div className="streak-line"><i /><i /><i /><i /><i /><i /><i /></div><button onClick={onSignOut}>SIGN OUT <LogOut size={14} /></button></div></aside></>;
 }
 
-function PageIntro({ eyebrow, title, description, compact = false }: { eyebrow: string; title: string; description: string; compact?: boolean }) {
-  return <header className={`page-intro ${compact ? "is-compact" : ""}`}><p>{eyebrow}</p><h1>{title}</h1><span>{description}</span></header>;
+function StudentDashboard({ events, announcements, registeredIds, onNavigate }: { events: OpportunityEvent[]; announcements: Announcement[]; registeredIds: Set<string>; onNavigate: (view: View) => void }) {
+  const upcoming = sortEvents(events.filter((event) => event.status === "upcoming")).slice(0, 3);
+  const registered = upcoming.filter((event) => registeredIds.has(event.id));
+  return <><section className="hero-panel firebase-hero"><div className="hero-copy"><p className="section-label">SST OPPORTUNITIES / LIVE</p><h1>Make your next room count.</h1><p className="hero-description">Discover official campus opportunities, register in one click, and keep your SST momentum in one place.</p><div className="hero-actions"><button className="solid-action" onClick={() => onNavigate("events")}>DISCOVER EVENTS <ArrowUpRight size={17} /></button><button className="text-action" onClick={() => onNavigate("announcements")}>OFFICIAL UPDATES <ChevronRight size={17} /></button></div></div><div className="hero-art" role="img" aria-label="Abstract campus opportunity network sculpture" /><div className="hero-index"><span>OPEN ROOMS</span><strong>{upcoming.length.toString().padStart(2, "0")}</strong><i>LIVE FROM FIRESTORE</i></div></section><section className="overview-grid"><article className="panel contribution-panel"><PanelHeading eyebrow="YOUR UPCOMING EVENTS" title={registered.length ? "You’re already on the list" : "Choose your next room"} action="VIEW ALL" onAction={() => onNavigate("your-events")} /><div className="live-list">{registered.length ? registered.map((event) => <EventLine key={event.id} event={event} />) : <Empty copy="Register for an upcoming event and it will appear here." />}</div></article><article className="panel pulse-panel"><PanelHeading eyebrow="CAMPUS PULSE" title="Live from SST" /><div className="pulse-number"><strong>{events.length}</strong><span>DISCOVERABLE<br />EVENTS</span></div><div className="pulse-list"><p><span>{upcoming.length.toString().padStart(2, "0")}</span> UPCOMING EVENTS</p><p><span>{announcements.length.toString().padStart(2, "0")}</span> OFFICIAL UPDATES</p><p><span>{registeredIds.size.toString().padStart(2, "0")}</span> YOUR REGISTRATIONS</p></div><button className="square-action" onClick={() => onNavigate("events")}>OPEN EVENT BOARD <ArrowUpRight size={16} /></button></article><article className="feature-event"><div className="event-art" role="img" aria-label="Abstract event artwork" /><div className="feature-event-info"><span>RECOMMENDED</span><h2>{upcoming[0]?.title ?? "New rooms\ncoming"}</h2><p>{upcoming[0]?.description ?? "Your organizers have not published an upcoming event yet."}</p><button onClick={() => onNavigate("events")}>VIEW DISCOVERY <ArrowUpRight size={16} /></button></div></article><article className="panel update-panel"><PanelHeading eyebrow="LATEST ANNOUNCEMENTS" title="The official signal" action="VIEW ALL" onAction={() => onNavigate("announcements")} /><div className="compact-updates">{announcements.slice(0, 3).map((notice) => <div key={notice.id} className="compact-notice"><i className={notice.pinned ? "is-new" : ""} /><div><strong>{notice.title}</strong><span>{notice.message}</span></div><em>{formatDate(notice.createdAt)}</em></div>)}{!announcements.length && <Empty copy="Announcements published by organizers will appear here." />}</div></article></section></>;
 }
+
+function EventsPage({ events, registeredIds, user, profile }: { events: OpportunityEvent[]; registeredIds: Set<string>; user: User; profile: UserProfile }) {
+  const [search, setSearch] = useState(""); const [club, setClub] = useState<"ALL" | Club>("ALL"); const [upcomingOnly, setUpcomingOnly] = useState(true); const [sort, setSort] = useState<"nearest" | "latest">("nearest"); const [busyId, setBusyId] = useState<string | null>(null);
+  const filtered = useMemo(() => sortEvents(events.filter((event) => (!upcomingOnly || event.status === "upcoming") && (club === "ALL" || event.club === club) && `${event.title} ${event.description} ${event.club}`.toLowerCase().includes(search.toLowerCase())), sort), [events, search, club, upcomingOnly, sort]);
+  const register = async (event: OpportunityEvent) => { if (!firestoreDb) return; setBusyId(event.id); try { const reference = doc(firestoreDb, "events", event.id, "registrations", user.uid); if ((await getDoc(reference)).exists()) { toast("You are already registered for this event."); return; } await setDoc(reference, { uid: user.uid, name: profile.name, email: profile.email, rollNo: profile.rollNo, batch: profile.batch, group: profile.group, registeredAt: serverTimestamp() }); toast(`Registered for ${event.title}.`); } catch { toast("Registration could not be saved. Please try again."); } finally { setBusyId(null); } };
+  return <><PageIntro eyebrow="EVENT DISCOVERY" title="Find the room that moves you." description="Search live organizer data by title, club, date, or relevance. Your SST profile is used automatically when you register." /><section className="discovery-controls"><label className="search-field"><Search size={18} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="SEARCH EVENTS" /></label><select value={club} onChange={(event) => setClub(event.target.value as "ALL" | Club)}><option value="ALL">ALL CLUBS</option>{clubOptions.map((item) => <option key={item}>{item}</option>)}</select><select value={sort} onChange={(event) => setSort(event.target.value as "nearest" | "latest")}><option value="nearest">NEAREST FIRST</option><option value="latest">LATEST ADDED</option></select><label className="toggle-filter"><input type="checkbox" checked={upcomingOnly} onChange={(event) => setUpcomingOnly(event.target.checked)} /> UPCOMING ONLY</label></section><section className="event-list">{filtered.map((event, index) => <article className="event-row" key={event.id}><div className="event-row-number">{String(index + 1).padStart(2, "0")}</div><div className="event-row-art has-art"><span>{event.club}</span></div><div className="event-row-main"><p>{event.status}</p><h2>{event.title}</h2><span>{event.description}</span></div><dl><div><dt>WHEN</dt><dd>{formatDateTime(event.eventDate)}</dd></div><div><dt>WHERE</dt><dd>{event.venue}</dd></div><div><dt>DEADLINE</dt><dd>{formatDate(event.registrationDeadline)}</dd></div></dl><button className={`row-cta ${registeredIds.has(event.id) ? "is-registered" : ""}`} disabled={busyId === event.id || registeredIds.has(event.id) || event.status === "completed"} onClick={() => register(event)}>{registeredIds.has(event.id) ? <>REGISTERED <Check size={16} /></> : busyId === event.id ? "SAVING…" : "REGISTER NOW"}</button></article>)}{!filtered.length && <Empty copy="No events match those filters yet. Try adjusting your discovery controls." />}</section></>;
+}
+
+function YourEvents({ events, registeredIds, onNavigate }: { events: OpportunityEvent[]; registeredIds: Set<string>; onNavigate: (view: View) => void }) { const items = sortEvents(events.filter((event) => registeredIds.has(event.id))); return <><PageIntro eyebrow="YOUR EVENTS" title="You’re on the list." description="Every registration uses your confirmed SST profile and lives here." /><section className="event-list">{items.map((event, index) => <article className="event-row" key={event.id}><div className="event-row-number">{String(index + 1).padStart(2, "0")}</div><div className="event-row-art has-art"><span>{event.club}</span></div><div className="event-row-main"><p>CONFIRMED</p><h2>{event.title}</h2><span>{event.description}</span></div><dl><div><dt>WHEN</dt><dd>{formatDateTime(event.eventDate)}</dd></div><div><dt>WHERE</dt><dd>{event.venue}</dd></div></dl><span className="registration-confirmed"><Check size={16} /> REGISTERED</span></article>)}{!items.length && <Empty copy="You have not registered for an event yet." action="DISCOVER EVENTS" onAction={() => onNavigate("events")} />}</section></> }
+
+function ClubsPage({ events, onNavigate }: { events: OpportunityEvent[]; onNavigate: (view: View) => void }) { return <><PageIntro eyebrow="CLUB EXPLORER" title="The organizers behind the room." description="Every club listed here can publish official SST opportunities when its team is enabled as an administrator." /><section className="club-grid">{clubOptions.map((club) => <article key={club} className="club-card"><span>{String(events.filter((event) => event.club === club && event.status === "upcoming").length).padStart(2, "0")} UPCOMING</span><h2>{club}</h2><p>Explore current events from this organizer on the live event board.</p><button onClick={() => onNavigate("events")}>EXPLORE EVENTS <ArrowUpRight size={15} /></button></article>)}</section></> }
+
+function AnnouncementsPage({ announcements }: { announcements: Announcement[] }) { const items = [...announcements].sort((a, b) => Number(b.pinned) - Number(a.pinned) || timestampValue(b.createdAt) - timestampValue(a.createdAt)); return <><PageIntro eyebrow="OFFICIAL CHANNEL" title="The things you should know." description="Published directly by SST organizers. Pinned messages stay at the top." /><section className="updates-board">{items.map((notice, index) => <article className={`update-row ${notice.pinned ? "is-unread" : ""}`} key={notice.id}><div className="update-sequence">{String(index + 1).padStart(2, "0")}</div><div className="update-copy"><p>{formatDate(notice.createdAt)} {notice.pinned && <b>PINNED</b>}</p><h2>{notice.title}</h2><span>{notice.message}</span><em>{notice.club}</em></div></article>)}{!items.length && <Empty copy="No official announcement has been published yet." />}</section></> }
+
+function StudentProfile({ profile, user, onSave }: { profile: UserProfile; user: User; onSave: (profile: UserProfile) => void }) { const [editing, setEditing] = useState(false); const [draft, setDraft] = useState(profile); const save = async () => { if (!firestoreDb) return; const next = { ...draft, email: profile.email, role: profile.role }; await setDoc(doc(firestoreDb, "users", user.uid), { ...next, updatedAt: serverTimestamp() }, { merge: true }); onSave(next); setEditing(false); toast("Profile details saved."); }; return <><PageIntro eyebrow="STUDENT RECORD" title={`${profile.name}.`} description="Keep your registration profile accurate; event registration never asks you to fill it twice." /><section className="profile-layout"><article className="profile-card"><div className="profile-monogram">{profile.name.slice(0, 2).toUpperCase()}</div><p>{profile.role.toUpperCase()} · BATCH {profile.batch}</p><h2>{profile.name}</h2><span>{profile.rollNo}</span><button onClick={() => editing ? save() : setEditing(true)}>{editing ? <>SAVE PROFILE <Check size={15} /></> : <>EDIT PROFILE <ChevronRight size={15} /></>}</button>{editing && <div className="profile-editor"><label>FULL NAME<input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label><label>GROUP<input value={draft.group} onChange={(event) => setDraft({ ...draft, group: event.target.value.toUpperCase() })} /></label><label>PHONE (OPTIONAL)<input value={draft.phone ?? ""} onChange={(event) => setDraft({ ...draft, phone: event.target.value })} /></label><button type="button" onClick={() => { setDraft(profile); setEditing(false); }}>CANCEL</button></div>}</article><div className="profile-details"><article><span>EMAIL</span><strong className="profile-email">{profile.email}</strong><p>GOOGLE ACCOUNT / READ ONLY</p></article><article><span>GROUP</span><strong>{profile.group}</strong><p>YOUR CURRENT COHORT</p></article><article><span>ROLE</span><strong>{profile.role.toUpperCase()}</strong><p>FIRESTORE PROFILE ROLE</p></article><article className="profile-note"><Sparkles size={20} /><div><span>ONE-CLICK REGISTRATION</span><strong>Profile complete</strong><p>Your confirmed SST details are ready for every event registration.</p></div></article></div></section></> }
+
+function AdminWorkspace({ events, announcements }: { events: OpportunityEvent[]; announcements: Announcement[] }) { const [eventForm, setEventForm] = useState(emptyEventForm); const [editingEvent, setEditingEvent] = useState<OpportunityEvent | null>(null); const [announcementForm, setAnnouncementForm] = useState({ title: "", message: "", club: "E-CELL" as Club, pinned: false }); const [editingAnnouncement, setEditingAnnouncement] = useState<Announcement | null>(null); const [registrations, setRegistrations] = useState<Registration[]>([]); const [registrationEvent, setRegistrationEvent] = useState<OpportunityEvent | null>(null); const [totalRegistrations, setTotalRegistrations] = useState(0);
+  useEffect(() => { if (!firestoreDb) return; void getCountFromServer(collectionGroup(firestoreDb, "registrations")).then((result) => setTotalRegistrations(result.data().count)).catch(() => setTotalRegistrations(0)); }, [events]);
+  const saveEvent = async () => { if (!firestoreDb || !eventForm.title || !eventForm.eventDate || !eventForm.registrationDeadline || !eventForm.venue || !eventForm.organizerName) return toast("Complete all required event fields."); const eventRef = editingEvent ? doc(firestoreDb, "events", editingEvent.id) : doc(collection(firestoreDb, "events")); const batch = writeBatch(firestoreDb); batch.set(eventRef, { title: eventForm.title, description: eventForm.description, club: eventForm.club, venue: eventForm.venue, eventDate: Timestamp.fromDate(new Date(eventForm.eventDate)), registrationDeadline: Timestamp.fromDate(new Date(eventForm.registrationDeadline)), bannerImage: eventForm.bannerImage, organizerName: eventForm.organizerName, createdBy: firebaseAuth?.currentUser?.uid ?? "", createdAt: editingEvent?.createdAt ?? serverTimestamp(), status: eventForm.status }, { merge: true }); if (eventForm.announcementMessage) batch.set(doc(collection(firestoreDb, "announcements")), { title: eventForm.title, message: eventForm.announcementMessage, club: eventForm.club, createdAt: serverTimestamp(), createdBy: firebaseAuth?.currentUser?.uid ?? "", pinned: false }); await batch.commit(); setEventForm(emptyEventForm); setEditingEvent(null); toast(editingEvent ? "Event updated." : "Event and optional announcement published."); };
+  const editEvent = (event: OpportunityEvent) => { setEditingEvent(event); setEventForm({ title: event.title, description: event.description, club: event.club, venue: event.venue, eventDate: inputDate(event.eventDate), registrationDeadline: inputDate(event.registrationDeadline), bannerImage: event.bannerImage ?? "", organizerName: event.organizerName, status: event.status, announcementMessage: "" }); };
+  const saveAnnouncement = async () => { if (!firestoreDb || !announcementForm.title || !announcementForm.message) return toast("Add an announcement title and message."); const ref = editingAnnouncement ? doc(firestoreDb, "announcements", editingAnnouncement.id) : doc(collection(firestoreDb, "announcements")); await setDoc(ref, { ...announcementForm, createdAt: editingAnnouncement?.createdAt ?? serverTimestamp(), createdBy: firebaseAuth?.currentUser?.uid ?? "" }, { merge: true }); setAnnouncementForm({ title: "", message: "", club: "E-CELL", pinned: false }); setEditingAnnouncement(null); toast(editingAnnouncement ? "Announcement updated." : "Announcement published."); };
+  const openRegistrations = async (event: OpportunityEvent) => { if (!firestoreDb) return; const result = await getDocs(collection(firestoreDb, "events", event.id, "registrations")); setRegistrations(result.docs.map((item) => ({ id: item.id, eventId: event.id, ...item.data() } as Registration))); setRegistrationEvent(event); };
+  const exportRegistrations = () => { if (!registrationEvent) return; const lines = [["Name", "Email", "Roll Number", "Batch", "Group", "Registered At"], ...registrations.map((item) => [item.name, item.email, item.rollNo, item.batch, item.group, formatDateTime(item.registeredAt)])].map((row) => row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(",")); const url = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" })); const anchor = document.createElement("a"); anchor.href = url; anchor.download = `${registrationEvent.title.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-")}-registrations.csv`; anchor.click(); URL.revokeObjectURL(url); };
+  return <><PageIntro eyebrow="ADMIN WORKSPACE" title="Run the official campus board." description="Create live events, publish announcements, inspect registrations, export a CSV, and review real Firestore counts." /><section className="admin-metrics"><AdminMetric label="TOTAL EVENTS" value={events.length} /><AdminMetric label="REGISTRATIONS" value={totalRegistrations} /><AdminMetric label="ANNOUNCEMENTS" value={announcements.length} /><AdminMetric label="UPCOMING" value={events.filter((event) => event.status === "upcoming").length} /></section><section className="admin-grid"><form className="admin-form" onSubmit={(event) => { event.preventDefault(); void saveEvent(); }}><PanelHeading eyebrow={editingEvent ? "EDIT EVENT" : "CREATE EVENT"} title="Event publisher" /><AdminEventFields form={eventForm} onChange={setEventForm} /><button className="solid-action" type="submit">{editingEvent ? "SAVE EVENT" : "PUBLISH EVENT"} <ArrowUpRight size={16} /></button></form><form className="admin-form" onSubmit={(event) => { event.preventDefault(); void saveAnnouncement(); }}><PanelHeading eyebrow={editingAnnouncement ? "EDIT ANNOUNCEMENT" : "PUBLISH ANNOUNCEMENT"} title="Official channel" /><label>TITLE<input value={announcementForm.title} onChange={(event) => setAnnouncementForm({ ...announcementForm, title: event.target.value })} /></label><label>MESSAGE<textarea value={announcementForm.message} onChange={(event) => setAnnouncementForm({ ...announcementForm, message: event.target.value })} /></label><label>CLUB<select value={announcementForm.club} onChange={(event) => setAnnouncementForm({ ...announcementForm, club: event.target.value as Club })}>{clubOptions.map((club) => <option key={club}>{club}</option>)}</select></label><label className="toggle-filter"><input type="checkbox" checked={announcementForm.pinned} onChange={(event) => setAnnouncementForm({ ...announcementForm, pinned: event.target.checked })} /> PIN THIS ANNOUNCEMENT</label><button className="solid-action" type="submit">{editingAnnouncement ? "SAVE ANNOUNCEMENT" : "PUBLISH ANNOUNCEMENT"} <ArrowUpRight size={16} /></button></form></section><section className="admin-records"><PanelHeading eyebrow="EVENT RECORDS" title="Live event management" />{events.map((event) => <article key={event.id} className="admin-record"><div><p>{event.club} · {formatDateTime(event.eventDate)}</p><h3>{event.title}</h3><span>{event.venue} · {event.status}</span></div><div><button onClick={() => editEvent(event)}>EDIT</button><button onClick={() => void openRegistrations(event)}>REGISTRATIONS</button><button className="danger-action" onClick={() => firestoreDb && deleteDoc(doc(firestoreDb, "events", event.id))}>DELETE</button></div></article>)}{!events.length && <Empty copy="Create the first live event from the publisher above." />}</section><section className="admin-records"><PanelHeading eyebrow="ANNOUNCEMENT RECORDS" title="Published updates" />{announcements.map((notice) => <article key={notice.id} className="admin-record"><div><p>{notice.club} · {notice.pinned ? "PINNED" : "STANDARD"}</p><h3>{notice.title}</h3><span>{notice.message}</span></div><div><button onClick={() => { setEditingAnnouncement(notice); setAnnouncementForm({ title: notice.title, message: notice.message, club: notice.club, pinned: notice.pinned }); }}>EDIT</button><button className="danger-action" onClick={() => firestoreDb && deleteDoc(doc(firestoreDb, "announcements", notice.id))}>DELETE</button></div></article>)}{!announcements.length && <Empty copy="Publish the first official update from the channel form." />}</section>{registrationEvent && <div className="analytics-overlay" onMouseDown={() => setRegistrationEvent(null)}><section className="analytics-sheet registration-sheet" role="dialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}><header className="analytics-header"><div><p>EVENT REGISTRATIONS</p><h2>{registrationEvent.title}</h2><span>{registrations.length} STUDENT{registrations.length === 1 ? "" : "S"} REGISTERED</span></div><button className="analytics-close" onClick={() => setRegistrationEvent(null)}><X size={18} /></button></header><div className="registration-table">{registrations.map((item) => <div key={item.id}><strong>{item.name}</strong><span>{item.email} · {item.rollNo} · {item.batch}/{item.group}</span></div>)}{!registrations.length && <Empty copy="No student has registered yet." />}</div><footer className="analytics-actions"><button className="analytics-follow-action" onClick={exportRegistrations}>EXPORT CSV <Download size={15} /></button></footer></section></div>}</>;
+}
+
+function AdminEventFields({ form, onChange }: { form: EventForm; onChange: (form: EventForm) => void }) { const set = <K extends keyof EventForm>(key: K, value: EventForm[K]) => onChange({ ...form, [key]: value }); return <div className="admin-fields"><label>TITLE<input value={form.title} onChange={(event) => set("title", event.target.value)} /></label><label>DESCRIPTION<textarea value={form.description} onChange={(event) => set("description", event.target.value)} /></label><label>CLUB<select value={form.club} onChange={(event) => set("club", event.target.value as Club)}>{clubOptions.map((club) => <option key={club}>{club}</option>)}</select></label><label>VENUE<input value={form.venue} onChange={(event) => set("venue", event.target.value)} /></label><label>EVENT DATE<input type="datetime-local" value={form.eventDate} onChange={(event) => set("eventDate", event.target.value)} /></label><label>REGISTRATION DEADLINE<input type="datetime-local" value={form.registrationDeadline} onChange={(event) => set("registrationDeadline", event.target.value)} /></label><label>ORGANIZER NAME<input value={form.organizerName} onChange={(event) => set("organizerName", event.target.value)} /></label><label>BANNER IMAGE URL<input value={form.bannerImage} onChange={(event) => set("bannerImage", event.target.value)} /></label><label>STATUS<select value={form.status} onChange={(event) => set("status", event.target.value as EventForm["status"])}><option value="upcoming">UPCOMING</option><option value="completed">COMPLETED</option></select></label><label>OPTIONAL ANNOUNCEMENT<textarea value={form.announcementMessage} onChange={(event) => set("announcementMessage", event.target.value)} /></label></div> }
+
+function Onboarding({ user, onSubmit }: { user: User; onSubmit: (form: Omit<UserProfile, "email" | "role">) => Promise<void> }) { const [form, setForm] = useState({ name: user.displayName ?? "", rollNo: "", batch: "", group: "A", phone: "" }); const [saving, setSaving] = useState(false); return <main className="auth-stage"><section className="auth-panel onboarding-panel"><div className="auth-brand"><img src="/manus-storage/sst-orbit-mark_bf8964ea.png" alt="SST Opportunities" /><span>FIRST ACCESS / SST</span></div><h1>Complete your SST profile.</h1><p>Your official details are saved once and automatically attached to every event registration.</p><form onSubmit={async (event) => { event.preventDefault(); setSaving(true); try { await onSubmit(form); } finally { setSaving(false); } }} className="onboarding-form"><label>FULL NAME<input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label><label>SST EMAIL<input readOnly value={user.email ?? ""} /></label><label>ROLL NUMBER<input required value={form.rollNo} onChange={(event) => setForm({ ...form, rollNo: event.target.value.toUpperCase() })} /></label><label>BATCH<input required placeholder="2026–30" value={form.batch} onChange={(event) => setForm({ ...form, batch: event.target.value })} /></label><label>GROUP<select value={form.group} onChange={(event) => setForm({ ...form, group: event.target.value })}><option>A</option><option>B</option></select></label><label>PHONE (OPTIONAL)<input value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} /></label><button className="solid-action" disabled={saving}>{saving ? "SAVING…" : "ENTER SST OPPORTUNITIES"} <ArrowUpRight size={16} /></button></form></section></main> }
+
+function SignInScreen({ onSignIn, error }: { onSignIn: () => void; error: string }) { return <main className="auth-stage"><section className="auth-panel"><div className="auth-brand"><img src="/manus-storage/sst-orbit-mark_bf8964ea.png" alt="SST Opportunities" /><span>SST / OPPORTUNITIES</span></div><p className="section-label">OFFICIAL CAMPUS PLATFORM</p><h1>Every good opportunity starts with access.</h1><p>Sign in with your verified SST Google account to discover events, register in one click, and follow official campus updates.</p><button className="solid-action" onClick={onSignIn}>CONTINUE WITH GOOGLE <ArrowUpRight size={17} /></button>{error && <p className="auth-error">{error}</p>}<small>Access is limited to <strong>@sst.scaler.com</strong> accounts.</small></section></main> }
+function ConfigRequired() { return <main className="auth-stage"><section className="auth-panel"><div className="auth-brand"><img src="/manus-storage/sst-orbit-mark_bf8964ea.png" alt="SST Opportunities" /><span>CONFIGURATION REQUIRED</span></div><h1>Firebase has not been connected yet.</h1><p>Add the managed Firebase web variables listed in <code>.env.local.example</code>, enable Google Authentication, and deploy <code>firestore.rules</code> before students access the platform.</p></section></main> }
+function LoadingScreen() { return <main className="auth-stage"><section className="auth-panel loading-panel"><Sparkles size={24} /><p>VERIFYING SST ACCESS…</p></section></main> }
+function PageIntro({ eyebrow, title, description }: { eyebrow: string; title: string; description: string }) { return <header className="page-intro"><p>{eyebrow}</p><h1>{title}</h1><span>{description}</span></header>; }
+function PanelHeading({ eyebrow, title, action, onAction }: { eyebrow: string; title: string; action?: string; onAction?: () => void }) { return <header className="panel-heading"><div><p>{eyebrow}</p><h2>{title}</h2></div>{action && <button onClick={onAction}>{action} <ArrowUpRight size={14} /></button>}</header>; }
+function EventLine({ event }: { event: OpportunityEvent }) { return <article className="live-event-line"><span>{formatDate(event.eventDate)}</span><strong>{event.title}</strong><i>{event.club}</i></article>; }
+function Empty({ copy, action, onAction }: { copy: string; action?: string; onAction?: () => void }) { return <div className="empty-state"><p>{copy}</p>{action && <button onClick={onAction}>{action} <ArrowUpRight size={14} /></button>}</div>; }
+function AdminMetric({ label, value }: { label: string; value: number }) { return <article><span>{label}</span><strong>{value}</strong></article>; }
+function sortEvents(events: OpportunityEvent[], sort: "nearest" | "latest" = "nearest") { return [...events].sort((a, b) => sort === "latest" ? timestampValue(b.createdAt) - timestampValue(a.createdAt) : timestampValue(a.eventDate) - timestampValue(b.eventDate)); }
+function timestampValue(value?: Timestamp) { return value?.toMillis?.() ?? 0; }
+function formatDate(value?: Timestamp) { return value ? value.toDate().toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" }).toUpperCase() : "PENDING"; }
+function formatDateTime(value?: Timestamp) { return value ? value.toDate().toLocaleString(undefined, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).toUpperCase() : "PENDING"; }
+function inputDate(value?: Timestamp) { return value ? value.toDate().toISOString().slice(0, 16) : ""; }
