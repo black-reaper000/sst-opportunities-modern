@@ -39,11 +39,12 @@ import {
 } from "firebase/firestore";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { useLocation } from "wouter";
 import { firebaseAuth, firebaseConfigured, firestoreDb } from "@/lib/firebase";
-import { clubOptions, isSstEmail, type Club } from "@/lib/firebaseConfig";
+import { clubOptions, hasAdminAccess, isOwnerEmail, isSstEmail, resolvePlatformRole, type Club, type PlatformRole } from "@/lib/firebaseConfig";
 
 type View = "overview" | "events" | "your-events" | "clubs" | "announcements" | "profile" | "admin";
-type Role = "student" | "admin";
+type Role = PlatformRole;
 type UserProfile = { name: string; email: string; rollNo: string; batch: string; group: string; phone?: string; role: Role };
 type OpportunityEvent = { id: string; title: string; description: string; club: Club; venue: string; eventDate: Timestamp; registrationDeadline: Timestamp; bannerImage?: string; organizerName: string; createdBy: string; createdAt?: Timestamp; status: "upcoming" | "completed" };
 type Announcement = { id: string; title: string; message: string; club: Club; createdAt?: Timestamp; createdBy: string; pinned: boolean };
@@ -63,6 +64,7 @@ const viewLabels: Record<View, string> = { overview: "Campus command", events: "
 const emptyEventForm: EventForm = { title: "", description: "", club: "E-CELL", venue: "", eventDate: "", registrationDeadline: "", bannerImage: "", organizerName: "", status: "upcoming", announcementMessage: "" };
 
 export default function Home() {
+  const [, setLocation] = useLocation();
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -82,7 +84,19 @@ export default function Home() {
       if (!isSstEmail(user.email)) { await signOut(auth); setAuthError("Only @sst.scaler.com Google accounts can access SST Opportunities."); setLoading(false); return; }
       setFirebaseUser(user);
       const profileSnapshot = await getDoc(doc(db, "users", user.uid));
-      setProfile(profileSnapshot.exists() ? (profileSnapshot.data() as UserProfile) : null);
+      const storedProfile = profileSnapshot.exists() ? (profileSnapshot.data() as UserProfile) : null;
+      const resolvedRole = resolvePlatformRole(user.email, storedProfile?.role);
+      if (!storedProfile && isOwnerEmail(user.email)) {
+        const ownerProfile: UserProfile = { name: user.displayName || "Raghav", email: user.email || "", rollNo: "—", batch: "—", group: "—", role: "owner" };
+        await setDoc(doc(db, "users", user.uid), { ...ownerProfile, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), lastActive: serverTimestamp() });
+        setProfile(ownerProfile);
+        setLocation("/admin");
+      } else if (storedProfile) {
+        const normalizedProfile = { ...storedProfile, role: resolvedRole };
+        if (resolvedRole === "owner" && storedProfile.role !== "owner") await setDoc(doc(db, "users", user.uid), { role: "owner", updatedAt: serverTimestamp() }, { merge: true });
+        setProfile(normalizedProfile);
+        if (hasAdminAccess(resolvedRole)) setLocation("/admin");
+      } else setProfile(null);
       setLoading(false);
     });
   }, []);
@@ -142,7 +156,7 @@ export default function Home() {
 }
 
 function CampusSidebar({ active, profile, mobileOpen, onClose, onChange, onSignOut }: { active: View; profile: UserProfile; mobileOpen: boolean; onClose: () => void; onChange: (view: View) => void; onSignOut: () => void }) {
-  const nav = profile.role === "admin" ? [...navBase, { id: "admin" as View, label: "Admin", icon: <ShieldCheck size={18} /> }] : navBase;
+  const nav = hasAdminAccess(profile.role) ? [...navBase, { id: "admin" as View, label: "Admin", icon: <ShieldCheck size={18} /> }] : navBase;
   return <><button className={`mobile-scrim ${mobileOpen ? "is-visible" : ""}`} onClick={onClose} aria-label="Close navigation" /><aside className={`sidebar ${mobileOpen ? "is-mobile-open" : ""}`}><div className="brand-lockup"><img src="/manus-storage/sst-orbit-mark_bf8964ea.png" alt="SST Opportunities" /><div><strong>SST</strong><span>OPPORTUNITIES</span></div><button className="mobile-close" onClick={onClose} aria-label="Close navigation"><X size={18} /></button></div><nav aria-label="Campus navigation">{nav.map((item, index) => <button key={item.id} className={`side-link ${active === item.id ? "is-active" : ""}`} onClick={() => onChange(item.id)}><span className="side-index">{String(index + 1).padStart(2, "0")}</span>{item.icon}<span>{item.label}</span><ChevronRight size={15} className="side-chevron" /></button>)}</nav><div className="sidebar-footer"><p>{profile.role === "admin" ? "ADMINISTRATOR" : "SST STUDENT"}</p><strong>{profile.batch} <span>BATCH</span></strong><div className="streak-line"><i /><i /><i /><i /><i /><i /><i /></div><button onClick={onSignOut}>SIGN OUT <LogOut size={14} /></button></div></aside></>;
 }
 

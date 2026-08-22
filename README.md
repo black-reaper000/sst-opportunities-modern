@@ -17,13 +17,21 @@ Open **Firebase Console → Authentication → Settings → Authorized domains �
 
 Save the change, reload the application, and start the Google sign-in flow again. The official Firebase Google sign-in guide also requires the Google provider to be enabled under **Authentication → Sign-in method**.[1]
 
-## First admin
+## Roles and protected administration
 
-Every completed onboarding profile is initially created with `role: "student"`. To create the first administrator, update the corresponding `/users/{uid}` document to `role: "admin"` in the Firebase console, then sign in again. Admins can create, edit, delete, and export campus records through the Admin workspace.
+The application uses one Firebase Google identity and one Firestore profile per SST member. The owner bootstrap address, `raghav.26bcs10384@sst.scaler.com`, resolves to `role: "owner"` and is immediately redirected to `/admin`. This email is used only to establish the permanent owner record; all ongoing access decisions use the profile’s stored `role`.
+
+| Role | Access |
+| --- | --- |
+| `owner` | Full Campus Control Center, including promotion and demotion of administrators. |
+| `admin` | Events, registrations, announcements, student and alumni operations, Campus Pulse, and activity logs. |
+| `student` | The unchanged student-facing SST Opportunities experience. |
+
+The `Admins & Roles` workspace is visible to the owner only. The owner promotes an existing student by changing the Firestore profile role to `admin`; the person’s existing SST Google account is their administrator identity on the next login. Normal administrators never receive owner-management controls and cannot modify, remove, or demote the protected owner.
 
 ## Firestore security
 
-Deploy `firestore.rules` through the Firebase console or Firebase CLI before opening the application to students. The rules limit access to SST email addresses, prevent duplicate self-registrations, restrict student data to its owner, and reserve event and announcement administration for users marked as `admin`.
+Deploy `firestore.rules` through the Firebase console or Firebase CLI before opening the application to students. The rules limit access to SST email addresses, prevent duplicate self-registrations, restrict student data to its owner, allow only the permanent owner to change administrator roles, protect the owner record from deletion or role change, and reserve operations on events, announcements, alumni, and the activity log for administrative roles.
 
 ## Data model
 
@@ -33,6 +41,8 @@ Deploy `firestore.rules` through the Firebase console or Firebase CLI before ope
 | `/events/{eventId}` | Event content, discovery metadata, and status. |
 | `/events/{eventId}/registrations/{uid}` | One registration document per student and event. |
 | `/announcements/{announcementId}` | Campus and club updates, including optional announcements created with events. |
+| `/alumni/{alumniId}` | Admin-approved alumni profiles and optional student-provided LinkedIn URL. |
+| `/activityLogs/{logId}` | Immutable administrative accountability record. |
 
 ## Verification
 

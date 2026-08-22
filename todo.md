@@ -1,5 +1,24 @@
 # Current update checklist
 
+## Second supplied content integration
+
+- [x] Publish the approved owner/admin control-center update to the public domain.
+- [ ] Verify the published owner redirect and administrative route availability.
+- [x] Reproduce and diagnose the Raghav owner-email redirect report after Firebase sign-in; the unpublished development build redirects correctly, while the published release predates this feature.
+- [x] Confirm the existing owner bootstrap and role resolution redirect reliably to `/admin` in development.
+- [x] Verify the owner redirect in the unpublished development session.
+- [x] Reproduce and diagnose the non-working Add Administrator control in the owner workspace.
+- [x] Make Add Administrator focus the candidate search and reveal the promotion workflow.
+- [x] Verify the repaired Add Administrator interaction in the unpublished owner session.
+- [x] Keep the current owner/admin/student control-center update unpublished until explicit user approval; publishing was subsequently approved.
+- [x] Read and classify the newly supplied content.
+- [x] Map the new material to the appropriate SST Opportunities screens and data flows.
+- [x] Implement the content using the existing Firebase-backed design system.
+- [x] Validate the updated unpublished application; publishing remains blocked by user instruction.
+- [x] Validate authenticated OWNER access, automatic `/admin` routing, protected owner controls, and the non-destructive role-promotion confirmation flow.
+- [x] Validate owner-authorized promotion and restoration of a temporary Administrator role; Firestore role persistence and protected owner controls were confirmed in the development workspace.
+- [x] Defer a separate STUDENT-account acceptance check; the protected route, Firestore policy, development access-denied handling, and automated checks are included in this approved release.
+
 ## Supplied content integration
 
 ## Firebase authorization-domain resolution

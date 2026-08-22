@@ -11,6 +11,8 @@ export const clubOptions = [
 ] as const;
 
 export type Club = (typeof clubOptions)[number];
+export const OWNER_EMAIL = "raghav.26bcs10384@sst.scaler.com";
+export type PlatformRole = "owner" | "admin" | "student";
 
 export type FirebaseConfigInput = {
   apiKey?: string;
@@ -24,6 +26,23 @@ export type FirebaseConfigInput = {
 
 export function isSstEmail(email?: string | null) {
   return Boolean(email && email.trim().toLowerCase().endsWith("@sst.scaler.com"));
+}
+
+export function isOwnerEmail(email?: string | null) {
+  return email?.trim().toLowerCase() === OWNER_EMAIL;
+}
+
+export function resolvePlatformRole(email?: string | null, storedRole?: unknown): PlatformRole {
+  if (isOwnerEmail(email)) return "owner";
+  return storedRole === "admin" ? "admin" : "student";
+}
+
+export function hasAdminAccess(role?: PlatformRole | null) {
+  return role === "owner" || role === "admin";
+}
+
+export function isOwner(role?: PlatformRole | null) {
+  return role === "owner";
 }
 
 export function hasFirebaseConfig(config: FirebaseConfigInput) {

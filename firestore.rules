@@ -9,19 +9,31 @@ service cloud.firestore {
       return signedIn() && request.auth.token.email.matches('.*@sst\\.scaler\\.com$');
     }
 
-    function isOwner(uid) {
+    function isSelf(uid) {
       return hasSstEmail() && request.auth.uid == uid;
     }
 
+    function isPermanentOwnerEmail() {
+      return hasSstEmail() && request.auth.token.email == 'raghav.26bcs10384@sst.scaler.com';
+    }
+
+    function isPlatformOwner() {
+      return hasSstEmail() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'owner';
+    }
+
     function isAdmin() {
-      return hasSstEmail() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+      return isPlatformOwner() || (hasSstEmail() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin');
+    }
+
+    function isProtectedOwnerRecord() {
+      return resource.data.role == 'owner' || resource.data.email == 'raghav.26bcs10384@sst.scaler.com';
     }
 
     match /users/{uid} {
-      allow read: if isOwner(uid) || isAdmin();
-      allow create: if isOwner(uid) && request.resource.data.role == 'student';
-      allow update: if isOwner(uid) && request.resource.data.role == resource.data.role;
-      allow delete: if false;
+      allow read: if isSelf(uid) || isAdmin();
+      allow create: if isSelf(uid) && (request.resource.data.role == 'student' || (isPermanentOwnerEmail() && request.resource.data.role == 'owner'));
+      allow update: if (isSelf(uid) && !isProtectedOwnerRecord() && request.resource.data.role == resource.data.role) || (isPermanentOwnerEmail() && isSelf(uid) && request.resource.data.role == 'owner' && request.resource.data.email == 'raghav.26bcs10384@sst.scaler.com') || (isPlatformOwner() && !isProtectedOwnerRecord() && (request.resource.data.role == 'student' || request.resource.data.role == 'admin'));
+      allow delete: if isPlatformOwner() && !isProtectedOwnerRecord();
     }
 
     match /events/{eventId} {
@@ -29,9 +41,9 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
 
       match /registrations/{uid} {
-        allow read: if isOwner(uid) || isAdmin();
-        allow create: if isOwner(uid) && !exists(/databases/$(database)/documents/events/$(eventId)/registrations/$(uid));
-        allow delete: if isOwner(uid) || isAdmin();
+        allow read: if isSelf(uid) || isAdmin();
+        allow create: if isSelf(uid) && !exists(/databases/$(database)/documents/events/$(eventId)/registrations/$(uid));
+        allow delete: if isSelf(uid) || isAdmin();
         allow update: if false;
       }
     }
@@ -39,6 +51,16 @@ service cloud.firestore {
     match /announcements/{announcementId} {
       allow read: if hasSstEmail();
       allow create, update, delete: if isAdmin();
+    }
+
+    match /alumni/{alumniId} {
+      allow read: if hasSstEmail();
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /activityLogs/{logId} {
+      allow read, create: if isAdmin();
+      allow update, delete: if false;
     }
   }
 }
