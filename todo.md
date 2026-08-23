@@ -2,6 +2,10 @@
 
 ## Registration synchronization fix
 
+- [ ] Push the current published SST Opportunities project state to the configured GitHub repository and verify the resulting commit.
+- [ ] Create and push the user-approved private GitHub repository black-reaper000/sst-opportunities-modern.
+- [ ] Inspect the user-created black-reaper000/sst-opportunities-modern repository, confirm its visibility, and push the current project state.
+- [ ] Push the current project state to the user-approved public black-reaper000/sst-opportunities-modern repository.
 - [x] Show every existing event as a horizontal card in the Admin Registrations view with event name, club, event date, and registration count.
 - [x] Let administrators select an event card to view only that event’s registered-student list.
 - [x] Ensure the event-first registration view stays responsive and includes events with zero registrations.
