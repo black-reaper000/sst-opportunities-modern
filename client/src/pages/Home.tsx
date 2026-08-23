@@ -8,6 +8,8 @@ import {
   ChevronRight,
   ClipboardList,
   Download,
+  ExternalLink,
+  GraduationCap,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -42,38 +44,43 @@ import { toast } from "sonner";
 import { useLocation } from "wouter";
 import { firebaseAuth, firebaseConfigured, firestoreDb } from "@/lib/firebase";
 import { clubOptions, hasAdminAccess, isOwnerEmail, isSstEmail, resolvePlatformRole, type Club, type PlatformRole } from "@/lib/firebaseConfig";
+import { OFFICIAL_ALUMNI_DIRECTORY, type AlumniDirectoryProfile } from "@/data/alumniProfiles";
 
-type View = "overview" | "events" | "your-events" | "clubs" | "announcements" | "profile" | "admin";
+type View = "overview" | "events" | "your-events" | "clubs" | "alumni" | "announcements" | "profile" | "admin";
 type Role = PlatformRole;
 type UserProfile = { name: string; email: string; rollNo: string; batch: string; group: string; phone?: string; role: Role };
 type OpportunityEvent = { id: string; title: string; description: string; club: Club; venue: string; eventDate: Timestamp; registrationDeadline: Timestamp; bannerImage?: string; organizerName: string; createdBy: string; createdAt?: Timestamp; status: "upcoming" | "completed" };
 type Announcement = { id: string; title: string; message: string; club: Club; createdAt?: Timestamp; createdBy: string; pinned: boolean };
 type Registration = { id: string; eventId: string; uid: string; name: string; email: string; rollNo: string; batch: string; group: string; registeredAt?: Timestamp };
 type EventForm = { title: string; description: string; club: Club; venue: string; eventDate: string; registrationDeadline: string; bannerImage: string; organizerName: string; status: "upcoming" | "completed"; announcementMessage: string };
+type AlumniRecord = AlumniDirectoryProfile;
 
 const navBase: { id: Exclude<View, "admin">; label: string; icon: React.ReactNode }[] = [
   { id: "overview", label: "Overview", icon: <LayoutDashboard size={18} /> },
   { id: "events", label: "Events", icon: <CalendarDays size={18} /> },
   { id: "your-events", label: "Your events", icon: <ClipboardList size={18} /> },
   { id: "clubs", label: "Club explorer", icon: <Users size={18} /> },
+  { id: "alumni", label: "Alumni", icon: <GraduationCap size={18} /> },
   { id: "announcements", label: "Announcements", icon: <Bell size={18} /> },
   { id: "profile", label: "Profile", icon: <Settings2 size={18} /> },
 ];
 
-const viewLabels: Record<View, string> = { overview: "Campus command", events: "Event discovery", "your-events": "Your registrations", clubs: "Club explorer", announcements: "Official channel", profile: "Student record", admin: "Administration" };
+const viewLabels: Record<View, string> = { overview: "Campus command", events: "Event discovery", "your-events": "Your registrations", clubs: "Club explorer", alumni: "Alumni network", announcements: "Official channel", profile: "Student record", admin: "Administration" };
 const emptyEventForm: EventForm = { title: "", description: "", club: "E-CELL", venue: "", eventDate: "", registrationDeadline: "", bannerImage: "", organizerName: "", status: "upcoming", announcementMessage: "" };
 
 export default function Home() {
   const [, setLocation] = useLocation();
+  const isAlumniRoute = typeof window !== "undefined" && window.location.pathname === "/alumni";
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState("");
-  const [view, setView] = useState<View>("overview");
+  const [view, setView] = useState<View>(isAlumniRoute ? "alumni" : "overview");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [events, setEvents] = useState<OpportunityEvent[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [registrations, setRegistrations] = useState<Registration[]>([]);
+  const [alumniOverrides, setAlumniOverrides] = useState<AlumniRecord[]>([]);
 
   useEffect(() => {
     const auth = firebaseAuth;
@@ -95,7 +102,7 @@ export default function Home() {
         const normalizedProfile = { ...storedProfile, role: resolvedRole };
         if (resolvedRole === "owner" && storedProfile.role !== "owner") await setDoc(doc(db, "users", user.uid), { role: "owner", updatedAt: serverTimestamp() }, { merge: true });
         setProfile(normalizedProfile);
-        if (hasAdminAccess(resolvedRole)) setLocation("/admin");
+        if (hasAdminAccess(resolvedRole) && !isAlumniRoute) setLocation("/admin");
       } else setProfile(null);
       setLoading(false);
     });
@@ -106,7 +113,8 @@ export default function Home() {
     const stopEvents = onSnapshot(collection(firestoreDb, "events"), (snapshot) => setEvents(snapshot.docs.map((item) => ({ id: item.id, ...item.data() } as OpportunityEvent))));
     const stopAnnouncements = onSnapshot(collection(firestoreDb, "announcements"), (snapshot) => setAnnouncements(snapshot.docs.map((item) => ({ id: item.id, ...item.data() } as Announcement))));
     const stopRegistrations = onSnapshot(query(collectionGroup(firestoreDb, "registrations"), where("uid", "==", firebaseUser.uid)), (snapshot) => setRegistrations(snapshot.docs.map((item) => ({ id: item.id, eventId: item.ref.parent.parent?.id ?? "", ...item.data() } as Registration))));
-    return () => { stopEvents(); stopAnnouncements(); stopRegistrations(); };
+    const stopAlumni = onSnapshot(collection(firestoreDb, "alumni"), (snapshot) => setAlumniOverrides(snapshot.docs.map((item) => ({ id: item.id, ...item.data() } as AlumniRecord))));
+    return () => { stopEvents(); stopAnnouncements(); stopRegistrations(); stopAlumni(); };
   }, [firebaseUser, profile]);
 
   const signIn = async () => {
@@ -132,6 +140,12 @@ export default function Home() {
     toast("Your SST profile is ready.");
   };
 
+  const alumni = useMemo(() => {
+    const merged = new Map(OFFICIAL_ALUMNI_DIRECTORY.map((item) => [item.id, item]));
+    alumniOverrides.forEach((item) => merged.set(item.id, { ...merged.get(item.id), ...item }));
+    return Array.from(merged.values());
+  }, [alumniOverrides]);
+
   if (!firebaseConfigured) return <ConfigRequired />;
   if (loading) return <LoadingScreen />;
   if (!firebaseUser) return <SignInScreen onSignIn={signIn} error={authError} />;
@@ -147,6 +161,7 @@ export default function Home() {
         {view === "events" && <EventsPage events={events} registeredIds={registeredEventIds} user={firebaseUser} profile={profile} />}
         {view === "your-events" && <YourEvents events={events} registeredIds={registeredEventIds} onNavigate={switchView} />}
         {view === "clubs" && <ClubsPage events={events} onNavigate={switchView} />}
+        {view === "alumni" && <AlumniDirectory profiles={alumni} />}
         {view === "announcements" && <AnnouncementsPage announcements={announcements} />}
         {view === "profile" && <StudentProfile profile={profile} user={firebaseUser} onSave={setProfile} />}
         {view === "admin" && profile.role === "admin" && <AdminWorkspace events={events} announcements={announcements} />}
@@ -176,6 +191,15 @@ function EventsPage({ events, registeredIds, user, profile }: { events: Opportun
 function YourEvents({ events, registeredIds, onNavigate }: { events: OpportunityEvent[]; registeredIds: Set<string>; onNavigate: (view: View) => void }) { const items = sortEvents(events.filter((event) => registeredIds.has(event.id))); return <><PageIntro eyebrow="YOUR EVENTS" title="You’re on the list." description="Every registration uses your confirmed SST profile and lives here." /><section className="event-list">{items.map((event, index) => <article className="event-row" key={event.id}><div className="event-row-number">{String(index + 1).padStart(2, "0")}</div><div className="event-row-art has-art"><span>{event.club}</span></div><div className="event-row-main"><p>CONFIRMED</p><h2>{event.title}</h2><span>{event.description}</span></div><dl><div><dt>WHEN</dt><dd>{formatDateTime(event.eventDate)}</dd></div><div><dt>WHERE</dt><dd>{event.venue}</dd></div></dl><span className="registration-confirmed"><Check size={16} /> REGISTERED</span></article>)}{!items.length && <Empty copy="You have not registered for an event yet." action="DISCOVER EVENTS" onAction={() => onNavigate("events")} />}</section></> }
 
 function ClubsPage({ events, onNavigate }: { events: OpportunityEvent[]; onNavigate: (view: View) => void }) { return <><PageIntro eyebrow="CLUB EXPLORER" title="The organizers behind the room." description="Every club listed here can publish official SST opportunities when its team is enabled as an administrator." /><section className="club-grid">{clubOptions.map((club) => <article key={club} className="club-card"><span>{String(events.filter((event) => event.club === club && event.status === "upcoming").length).padStart(2, "0")} UPCOMING</span><h2>{club}</h2><p>Explore current events from this organizer on the live event board.</p><button onClick={() => onNavigate("events")}>EXPLORE EVENTS <ArrowUpRight size={15} /></button></article>)}</section></> }
+
+function AlumniDirectory({ profiles }: { profiles: AlumniRecord[] }) {
+  const [search, setSearch] = useState("");
+  const [batch, setBatch] = useState("ALL");
+  const [selected, setSelected] = useState<AlumniRecord | null>(null);
+  const filtered = useMemo(() => profiles.filter((profile) => (batch === "ALL" || profile.batch === batch) && `${profile.name} ${profile.role} ${profile.organization ?? ""} ${profile.location ?? ""}`.toLowerCase().includes(search.toLowerCase())), [profiles, search, batch]);
+  const batches = Array.from(new Set(profiles.map((profile) => profile.batch))).sort();
+  return <><PageIntro eyebrow="ALUMNI NETWORK" title="Builders who keep moving." description="Source-backed public profiles from the Scaler School of Technology directory and the supplied validation research." /><section className="alumni-banner"><div><span>OFFICIAL DIRECTORY</span><strong>{profiles.length.toString().padStart(2, "0")}</strong><p>PUBLICLY LISTED SST PROFILES</p></div><div><span>PROFILE SIGNALS</span><strong>{profiles.filter((profile) => profile.confidence === "High").length.toString().padStart(2, "0")}</strong><p>HIGH-CONFIDENCE PUBLIC MATCHES</p></div><a href="https://www.scaler.com/school-of-technology/alum-directory/" target="_blank" rel="noreferrer">VIEW SOURCE DIRECTORY <ExternalLink size={15} /></a></section><section className="alumni-controls"><label className="search-field"><Search size={18} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="SEARCH NAME, ROLE, ORGANIZATION OR LOCATION" /></label><div className="alumni-batches"><button className={batch === "ALL" ? "is-active" : ""} onClick={() => setBatch("ALL")}>ALL</button>{batches.map((item) => <button key={item} className={batch === item ? "is-active" : ""} onClick={() => setBatch(item)}>BATCH {item}</button>)}</div></section><p className="alumni-result-count">SHOWING {filtered.length} OF {profiles.length} PUBLIC DIRECTORY PROFILES</p><section className="alumni-grid">{filtered.map((profile) => <article className="alumni-card" key={profile.id}><div className="alumni-portrait"><img src={profile.imageUrl} alt={`${profile.name} portrait from the official SST directory`} loading="lazy" /><span>BATCH {profile.batch}</span></div><div className="alumni-card-copy"><p>{profile.organization || "SCALER SCHOOL OF TECHNOLOGY"}</p><h2>{profile.name}</h2><strong>{profile.role}</strong><span>{profile.location || profile.school || "Official SST directory profile"}</span></div><button onClick={() => setSelected(profile)}>VIEW PROFILE <ArrowUpRight size={15} /></button></article>)}{!filtered.length && <Empty copy="No public alumni profiles match this search." />}</section>{selected && <div className="analytics-overlay" onMouseDown={() => setSelected(null)}><section className="analytics-sheet alumni-detail" role="dialog" aria-modal="true" aria-labelledby="alumni-detail-title" onMouseDown={(event) => event.stopPropagation()}><button className="analytics-close" onClick={() => setSelected(null)} aria-label="Close alumni profile"><X size={18} /></button><div className="alumni-detail-top"><img src={selected.imageUrl} alt={`${selected.name} portrait`} /><div><p>PUBLICLY LISTED SST PROFILE</p><h2 id="alumni-detail-title">{selected.name}</h2><span>BATCH {selected.batch} · {selected.confidence} CONFIDENCE MATCH</span><strong>{selected.role}</strong>{selected.organization && <em>{selected.organization}</em>}</div></div><div className="alumni-detail-grid"><article><span>PUBLIC HEADLINE</span><p>{selected.publicHeadline || "Profile information is sourced from the official directory."}</p></article><article><span>LOCATION</span><p>{selected.location || "Not publicly listed in the imported profile."}</p></article><article><span>SCHOOL</span><p>{selected.school || "Not publicly listed in the imported profile."}</p></article><article><span>PROFILE SOURCE</span><p>Portrait and directory record are sourced from the official SST public directory.</p></article></div><footer className="analytics-actions"><a className="analytics-quiet-action" href={selected.officialDirectoryUrl} target="_blank" rel="noreferrer">OFFICIAL DIRECTORY <ExternalLink size={15} /></a>{selected.linkedInUrl && <a className="analytics-follow-action" href={selected.linkedInUrl} target="_blank" rel="noreferrer">LINKEDIN PROFILE <ExternalLink size={15} /></a>}</footer></section></div>}</>;
+}
 
 function AnnouncementsPage({ announcements }: { announcements: Announcement[] }) { const items = [...announcements].sort((a, b) => Number(b.pinned) - Number(a.pinned) || timestampValue(b.createdAt) - timestampValue(a.createdAt)); return <><PageIntro eyebrow="OFFICIAL CHANNEL" title="The things you should know." description="Published directly by SST organizers. Pinned messages stay at the top." /><section className="updates-board">{items.map((notice, index) => <article className={`update-row ${notice.pinned ? "is-unread" : ""}`} key={notice.id}><div className="update-sequence">{String(index + 1).padStart(2, "0")}</div><div className="update-copy"><p>{formatDate(notice.createdAt)} {notice.pinned && <b>PINNED</b>}</p><h2>{notice.title}</h2><span>{notice.message}</span><em>{notice.club}</em></div></article>)}{!items.length && <Empty copy="No official announcement has been published yet." />}</section></> }
 

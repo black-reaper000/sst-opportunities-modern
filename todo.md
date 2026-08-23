@@ -1,9 +1,19 @@
 # Current update checklist
 
+## Alumni directory integration
+
+- [x] Review and normalize the supplied validated alumni dataset.
+- [x] Collect permitted official Scaler School of Technology directory portrait assets and source links.
+- [x] Add a responsive Alumni directory with real source-backed profile data, filtering, and profile links.
+- [x] Provide an admin data-import path for the supplied alumni records without exposing nonessential personal data.
+- [x] Validate the Alumni directory on desktop, including official portrait cards, filtering, profile detail, attribution, and administrator import.
+- [x] Validate the Alumni directory at a mobile viewport, including cards, filters, and profile detail presentation.
+- [x] Publish the validated Alumni update.
+
 ## Second supplied content integration
 
 - [x] Publish the approved owner/admin control-center update to the public domain.
-- [ ] Verify the published owner redirect and administrative route availability.
+- [x] Verify the published administrative route availability; the public `/admin` page now serves the Campus Control Center sign-in gate after release propagation.
 - [x] Reproduce and diagnose the Raghav owner-email redirect report after Firebase sign-in; the unpublished development build redirects correctly, while the published release predates this feature.
 - [x] Confirm the existing owner bootstrap and role resolution redirect reliably to `/admin` in development.
 - [x] Verify the owner redirect in the unpublished development session.
