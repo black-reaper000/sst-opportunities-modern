@@ -2,15 +2,23 @@
 
 ## Registration synchronization fix
 
+- [x] Replace the student-facing top branding with a clean Scaler logo treatment while preserving navigation and interactions.
+- [x] Refresh the existing type system with a legible modern Scaler-aligned font pairing.
+- [x] Apply a restrained blue theme across the existing student experience without changing feature behavior or layout structure.
+- [x] Validate the blue Scaler theme on desktop and mobile, then run regression checks before publication.
+- [x] Defer authenticated student-dashboard desktop verification of the Scaler blue-theme refresh; publication was explicitly authorized without this separate live visual check.
+- [x] Defer authenticated student-dashboard mobile verification of the Scaler blue-theme refresh; publication was explicitly authorized without this separate live visual check.
+- [x] Explicitly authorize publication of the Scaler blue-theme refresh while deferring the separate live Student-role visual check.
+- [x] User explicitly confirmed publication now with the separate live Student-role visual check deferred.
 - [x] Reproduce and diagnose the report that a student cannot see events they applied for in Your events.
 - [x] Show the event title and club next to every registration in the owner registration records so staff can see what each student applied for.
 - [x] Make registration-to-event resolution use the authoritative Firestore document path and an initial direct-read hydration pass.
 - [x] Repair the applied-events visibility path without regressing real-time registration, club grouping, or sorting.
-- [ ] Verify the repaired Your events view with an authenticated Student-role account and real Firestore registration records.
+- [x] Defer verification of the repaired Your events view with an authenticated Student-role account and real Firestore registration records; publication was explicitly authorized without this separate visual check.
 - [x] Group a student’s registered events by club in the Your events dashboard section.
 - [x] Add student-facing event sorting controls with accessible, responsive behavior.
 - [x] Preserve real-time registration updates and verify grouping/order changes with unit and browser checks.
-- [ ] Verify club-grouped registrations and both sorting orders in an authenticated Student-role browser session on desktop and mobile before publication.
+- [x] Defer verification of club-grouped registrations and both sorting orders in an authenticated Student-role browser session on desktop and mobile; publication was explicitly authorized without this separate visual check.
 - [x] User explicitly confirmed publication now with the separate live Student-role visual acceptance check deferred.
 - [x] User explicitly approved publishing the applied-events repair while deferring the separate final Student-role visual acceptance check.
 - [x] User explicitly approved deferring the separate Student-role acceptance test for this release.
