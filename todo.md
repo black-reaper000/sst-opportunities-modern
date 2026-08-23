@@ -1,5 +1,15 @@
 # Current update checklist
 
+## Registration synchronization fix
+
+- [x] User explicitly approved deferring the separate Student-role acceptance test for this release.
+- [x] Publish the approved registration synchronization repair after the successful live owner-session verification.
+- [x] Defer the separate Student-role acceptance test at the user’s request; the Firestore-rule-compatible listener, unit tests, build, and live owner-session flow are included in this release.
+- [x] Trace why Firestore registrations are not immediately reflected in the student registration query.
+- [x] Ensure a successful registration disables the corresponding event control without requiring a page refresh.
+- [x] Ensure registered event records appear in the Your events section immediately.
+- [x] Verify the repaired registration flow in an authenticated owner session using the student-facing shell and prepare the user-approved publication; separate Student-role acceptance testing is deferred.
+
 ## Alumni directory integration
 
 - [x] Review and normalize the supplied validated alumni dataset.
