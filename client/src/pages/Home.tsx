@@ -45,6 +45,8 @@ import { useLocation } from "wouter";
 import { firebaseAuth, firebaseConfigured, firestoreDb } from "@/lib/firebase";
 import { clubOptions, hasAdminAccess, isOwnerEmail, isSstEmail, resolvePlatformRole, type Club, type PlatformRole } from "@/lib/firebaseConfig";
 import { OFFICIAL_ALUMNI_DIRECTORY, type AlumniDirectoryProfile } from "@/data/alumniProfiles";
+import { groupEventsByClub, sortEventItems, type EventOrder } from "@/lib/eventOrganization";
+import { registrationFromEventDocument } from "@/lib/registrationDocument";
 import { removeRegistration, upsertRegistration } from "@/lib/registrationState";
 
 type View = "overview" | "events" | "your-events" | "clubs" | "alumni" | "announcements" | "profile" | "admin";
@@ -121,13 +123,26 @@ export default function Home() {
     const db = firestoreDb;
     if (!db || !firebaseUser) return;
     if (!events.length) { setRegistrations([]); return; }
-    const stopListeners = events.map((event) => onSnapshot(doc(db, "events", event.id, "registrations", firebaseUser.uid), (snapshot) => {
+    let active = true;
+    const eventIds = new Set(events.map((event) => event.id));
+    const updateFromSnapshot = (event: OpportunityEvent, snapshot: Awaited<ReturnType<typeof getDoc>>) => {
+      if (!active) return;
       if (snapshot.exists()) {
-        const registration = { id: snapshot.id, eventId: event.id, ...snapshot.data() } as Registration;
+        const registration = registrationFromEventDocument(event.id, snapshot.id, snapshot.data() as DocumentData) as Registration;
         setRegistrations((current) => upsertRegistration(current, registration));
       } else setRegistrations((current) => removeRegistration(current, event.id));
-    }, () => setRegistrations((current) => removeRegistration(current, event.id))));
-    return () => stopListeners.forEach((stop) => stop());
+    };
+    const hydrateExistingRegistrations = async () => {
+      const snapshots = await Promise.all(events.map(async (event) => ({ event, snapshot: await getDoc(doc(db, "events", event.id, "registrations", firebaseUser.uid)).catch(() => null) })));
+      if (!active) return;
+      setRegistrations((current) => snapshots.reduce((next, result) => {
+        if (!result.snapshot?.exists()) return removeRegistration(next, result.event.id);
+        return upsertRegistration(next, registrationFromEventDocument(result.event.id, result.snapshot.id, result.snapshot.data() as DocumentData) as Registration);
+      }, current.filter((registration) => !eventIds.has(registration.eventId))));
+    };
+    void hydrateExistingRegistrations();
+    const stopListeners = events.map((event) => onSnapshot(doc(db, "events", event.id, "registrations", firebaseUser.uid), (snapshot) => updateFromSnapshot(event, snapshot), (error) => console.warn(`Registration listener failed for ${event.id}; retaining confirmed registration state.`, error)));
+    return () => { active = false; stopListeners.forEach((stop) => stop()); };
   }, [events, firebaseUser]);
 
   const signIn = async () => {
@@ -189,19 +204,36 @@ function CampusSidebar({ active, profile, mobileOpen, onClose, onChange, onSignO
 }
 
 function StudentDashboard({ events, announcements, registeredIds, onNavigate }: { events: OpportunityEvent[]; announcements: Announcement[]; registeredIds: Set<string>; onNavigate: (view: View) => void }) {
-  const upcoming = sortEvents(events.filter((event) => event.status === "upcoming")).slice(0, 3);
-  const registered = upcoming.filter((event) => registeredIds.has(event.id));
+  const upcoming = sortEventItems(events.filter((event) => event.status === "upcoming"));
+  const registered = upcoming.filter((event) => registeredIds.has(event.id)).slice(0, 3);
   return <><section className="hero-panel firebase-hero"><div className="hero-copy"><p className="section-label">SST OPPORTUNITIES / LIVE</p><h1>Make your next room count.</h1><p className="hero-description">Discover official campus opportunities, register in one click, and keep your SST momentum in one place.</p><div className="hero-actions"><button className="solid-action" onClick={() => onNavigate("events")}>DISCOVER EVENTS <ArrowUpRight size={17} /></button><button className="text-action" onClick={() => onNavigate("announcements")}>OFFICIAL UPDATES <ChevronRight size={17} /></button></div></div><div className="hero-art" role="img" aria-label="Abstract campus opportunity network sculpture" /><div className="hero-index"><span>OPEN ROOMS</span><strong>{upcoming.length.toString().padStart(2, "0")}</strong><i>LIVE FROM FIRESTORE</i></div></section><section className="overview-grid"><article className="panel contribution-panel"><PanelHeading eyebrow="YOUR UPCOMING EVENTS" title={registered.length ? "You’re already on the list" : "Choose your next room"} action="VIEW ALL" onAction={() => onNavigate("your-events")} /><div className="live-list">{registered.length ? registered.map((event) => <EventLine key={event.id} event={event} />) : <Empty copy="Register for an upcoming event and it will appear here." />}</div></article><article className="panel pulse-panel"><PanelHeading eyebrow="CAMPUS PULSE" title="Live from SST" /><div className="pulse-number"><strong>{events.length}</strong><span>DISCOVERABLE<br />EVENTS</span></div><div className="pulse-list"><p><span>{upcoming.length.toString().padStart(2, "0")}</span> UPCOMING EVENTS</p><p><span>{announcements.length.toString().padStart(2, "0")}</span> OFFICIAL UPDATES</p><p><span>{registeredIds.size.toString().padStart(2, "0")}</span> YOUR REGISTRATIONS</p></div><button className="square-action" onClick={() => onNavigate("events")}>OPEN EVENT BOARD <ArrowUpRight size={16} /></button></article><article className="feature-event"><div className="event-art" role="img" aria-label="Abstract event artwork" /><div className="feature-event-info"><span>RECOMMENDED</span><h2>{upcoming[0]?.title ?? "New rooms\ncoming"}</h2><p>{upcoming[0]?.description ?? "Your organizers have not published an upcoming event yet."}</p><button onClick={() => onNavigate("events")}>VIEW DISCOVERY <ArrowUpRight size={16} /></button></div></article><article className="panel update-panel"><PanelHeading eyebrow="LATEST ANNOUNCEMENTS" title="The official signal" action="VIEW ALL" onAction={() => onNavigate("announcements")} /><div className="compact-updates">{announcements.slice(0, 3).map((notice) => <div key={notice.id} className="compact-notice"><i className={notice.pinned ? "is-new" : ""} /><div><strong>{notice.title}</strong><span>{notice.message}</span></div><em>{formatDate(notice.createdAt)}</em></div>)}{!announcements.length && <Empty copy="Announcements published by organizers will appear here." />}</div></article></section></>;
 }
 
 function EventsPage({ events, registeredIds, user, profile, onRegistered }: { events: OpportunityEvent[]; registeredIds: Set<string>; user: User; profile: UserProfile; onRegistered: (registration: Registration) => void }) {
-  const [search, setSearch] = useState(""); const [club, setClub] = useState<"ALL" | Club>("ALL"); const [upcomingOnly, setUpcomingOnly] = useState(true); const [sort, setSort] = useState<"nearest" | "latest">("nearest"); const [busyId, setBusyId] = useState<string | null>(null);
-  const filtered = useMemo(() => sortEvents(events.filter((event) => (!upcomingOnly || event.status === "upcoming") && (club === "ALL" || event.club === club) && `${event.title} ${event.description} ${event.club}`.toLowerCase().includes(search.toLowerCase())), sort), [events, search, club, upcomingOnly, sort]);
+  const [search, setSearch] = useState(""); const [club, setClub] = useState<"ALL" | Club>("ALL"); const [upcomingOnly, setUpcomingOnly] = useState(true); const [sort, setSort] = useState<EventOrder>("nearest"); const [busyId, setBusyId] = useState<string | null>(null);
+  const filtered = useMemo(() => sortEventItems(events.filter((event) => (!upcomingOnly || event.status === "upcoming") && (club === "ALL" || event.club === club) && `${event.title} ${event.description} ${event.club}`.toLowerCase().includes(search.toLowerCase())), sort), [events, search, club, upcomingOnly, sort]);
   const register = async (event: OpportunityEvent) => { if (!firestoreDb) return; setBusyId(event.id); try { const reference = doc(firestoreDb, "events", event.id, "registrations", user.uid); const existing = await getDoc(reference); if (existing.exists()) { onRegistered({ id: existing.id, eventId: event.id, ...existing.data() } as Registration); toast("You are already registered for this event."); return; } const registration: Registration = { id: user.uid, eventId: event.id, uid: user.uid, name: profile.name, email: profile.email, rollNo: profile.rollNo, batch: profile.batch, group: profile.group }; await setDoc(reference, { ...registration, registeredAt: serverTimestamp() }); onRegistered(registration); toast(`Registered for ${event.title}.`); } catch { toast("Registration could not be saved. Please try again."); } finally { setBusyId(null); } };
   return <><PageIntro eyebrow="EVENT DISCOVERY" title="Find the room that moves you." description="Search live organizer data by title, club, date, or relevance. Your SST profile is used automatically when you register." /><section className="discovery-controls"><label className="search-field"><Search size={18} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="SEARCH EVENTS" /></label><select value={club} onChange={(event) => setClub(event.target.value as "ALL" | Club)}><option value="ALL">ALL CLUBS</option>{clubOptions.map((item) => <option key={item}>{item}</option>)}</select><select value={sort} onChange={(event) => setSort(event.target.value as "nearest" | "latest")}><option value="nearest">NEAREST FIRST</option><option value="latest">LATEST ADDED</option></select><label className="toggle-filter"><input type="checkbox" checked={upcomingOnly} onChange={(event) => setUpcomingOnly(event.target.checked)} /> UPCOMING ONLY</label></section><section className="event-list">{filtered.map((event, index) => <article className="event-row" key={event.id}><div className="event-row-number">{String(index + 1).padStart(2, "0")}</div><div className="event-row-art has-art"><span>{event.club}</span></div><div className="event-row-main"><p>{event.status}</p><h2>{event.title}</h2><span>{event.description}</span></div><dl><div><dt>WHEN</dt><dd>{formatDateTime(event.eventDate)}</dd></div><div><dt>WHERE</dt><dd>{event.venue}</dd></div><div><dt>DEADLINE</dt><dd>{formatDate(event.registrationDeadline)}</dd></div></dl><button className={`row-cta ${registeredIds.has(event.id) ? "is-registered" : ""}`} disabled={busyId === event.id || registeredIds.has(event.id) || event.status === "completed"} onClick={() => register(event)}>{registeredIds.has(event.id) ? <>REGISTERED <Check size={16} /></> : busyId === event.id ? "SAVING…" : "REGISTER NOW"}</button></article>)}{!filtered.length && <Empty copy="No events match those filters yet. Try adjusting your discovery controls." />}</section></>;
 }
 
-function YourEvents({ events, registeredIds, onNavigate }: { events: OpportunityEvent[]; registeredIds: Set<string>; onNavigate: (view: View) => void }) { const items = sortEvents(events.filter((event) => registeredIds.has(event.id))); return <><PageIntro eyebrow="YOUR EVENTS" title="You’re on the list." description="Every registration uses your confirmed SST profile and lives here." /><section className="event-list">{items.map((event, index) => <article className="event-row" key={event.id}><div className="event-row-number">{String(index + 1).padStart(2, "0")}</div><div className="event-row-art has-art"><span>{event.club}</span></div><div className="event-row-main"><p>CONFIRMED</p><h2>{event.title}</h2><span>{event.description}</span></div><dl><div><dt>WHEN</dt><dd>{formatDateTime(event.eventDate)}</dd></div><div><dt>WHERE</dt><dd>{event.venue}</dd></div></dl><span className="registration-confirmed"><Check size={16} /> REGISTERED</span></article>)}{!items.length && <Empty copy="You have not registered for an event yet." action="DISCOVER EVENTS" onAction={() => onNavigate("events")} />}</section></> }
+function YourEvents({ events, registeredIds, onNavigate }: { events: OpportunityEvent[]; registeredIds: Set<string>; onNavigate: (view: View) => void }) {
+  const [sort, setSort] = useState<EventOrder>("nearest");
+  const items = useMemo(() => events.filter((event) => registeredIds.has(event.id)), [events, registeredIds]);
+  const groups = useMemo(() => groupEventsByClub(items, clubOptions, sort), [items, sort]);
+
+  return <>
+    <PageIntro eyebrow="YOUR EVENTS" title="You’re on the list." description="Every registration uses your confirmed SST profile and is organized by its hosting club." />
+    {items.length ? <>
+      <section className="registration-toolbar" aria-label="Registration sorting controls">
+        <div><span>YOUR REGISTRATIONS</span><strong>{String(items.length).padStart(2, "0")} EVENTS · {String(groups.length).padStart(2, "0")} CLUB{groups.length === 1 ? "" : "S"}</strong></div>
+        <label>SORT WITHIN CLUBS<select value={sort} onChange={(event) => setSort(event.target.value as EventOrder)}><option value="nearest">NEAREST EVENT FIRST</option><option value="latest">LATEST ADDED FIRST</option></select></label>
+      </section>
+      <section className="registration-groups">
+        {groups.map(({ club, events: clubEvents }) => <section className="registration-group" key={club} aria-labelledby={`club-${club.replaceAll(" ", "-")}`}><header className="registration-group-header"><div><span>CLUB REGISTRATIONS</span><h2 id={`club-${club.replaceAll(" ", "-")}`}>{club}</h2></div><strong>{String(clubEvents.length).padStart(2, "0")} EVENT{clubEvents.length === 1 ? "" : "S"}</strong></header><div className="event-list">{clubEvents.map((event, index) => <article className="event-row" key={event.id}><div className="event-row-number">{String(index + 1).padStart(2, "0")}</div><div className="event-row-art has-art"><span>{event.club}</span></div><div className="event-row-main"><p>CONFIRMED</p><h2>{event.title}</h2><span>{event.description}</span></div><dl><div><dt>WHEN</dt><dd>{formatDateTime(event.eventDate)}</dd></div><div><dt>WHERE</dt><dd>{event.venue}</dd></div></dl><span className="registration-confirmed"><Check size={16} /> REGISTERED</span></article>)}</div></section>)}
+      </section>
+    </> : <Empty copy="You have not registered for an event yet." action="DISCOVER EVENTS" onAction={() => onNavigate("events")} />}
+  </>;
+}
 
 function ClubsPage({ events, onNavigate }: { events: OpportunityEvent[]; onNavigate: (view: View) => void }) { return <><PageIntro eyebrow="CLUB EXPLORER" title="The organizers behind the room." description="Every club listed here can publish official SST opportunities when its team is enabled as an administrator." /><section className="club-grid">{clubOptions.map((club) => <article key={club} className="club-card"><span>{String(events.filter((event) => event.club === club && event.status === "upcoming").length).padStart(2, "0")} UPCOMING</span><h2>{club}</h2><p>Explore current events from this organizer on the live event board.</p><button onClick={() => onNavigate("events")}>EXPLORE EVENTS <ArrowUpRight size={15} /></button></article>)}</section></> }
 
@@ -240,7 +272,6 @@ function PanelHeading({ eyebrow, title, action, onAction }: { eyebrow: string; t
 function EventLine({ event }: { event: OpportunityEvent }) { return <article className="live-event-line"><span>{formatDate(event.eventDate)}</span><strong>{event.title}</strong><i>{event.club}</i></article>; }
 function Empty({ copy, action, onAction }: { copy: string; action?: string; onAction?: () => void }) { return <div className="empty-state"><p>{copy}</p>{action && <button onClick={onAction}>{action} <ArrowUpRight size={14} /></button>}</div>; }
 function AdminMetric({ label, value }: { label: string; value: number }) { return <article><span>{label}</span><strong>{value}</strong></article>; }
-function sortEvents(events: OpportunityEvent[], sort: "nearest" | "latest" = "nearest") { return [...events].sort((a, b) => sort === "latest" ? timestampValue(b.createdAt) - timestampValue(a.createdAt) : timestampValue(a.eventDate) - timestampValue(b.eventDate)); }
 function timestampValue(value?: Timestamp) { return value?.toMillis?.() ?? 0; }
 function formatDate(value?: Timestamp) { return value ? value.toDate().toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" }).toUpperCase() : "PENDING"; }
 function formatDateTime(value?: Timestamp) { return value ? value.toDate().toLocaleString(undefined, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).toUpperCase() : "PENDING"; }

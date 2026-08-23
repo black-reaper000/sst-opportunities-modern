@@ -2,6 +2,17 @@
 
 ## Registration synchronization fix
 
+- [x] Reproduce and diagnose the report that a student cannot see events they applied for in Your events.
+- [x] Show the event title and club next to every registration in the owner registration records so staff can see what each student applied for.
+- [x] Make registration-to-event resolution use the authoritative Firestore document path and an initial direct-read hydration pass.
+- [x] Repair the applied-events visibility path without regressing real-time registration, club grouping, or sorting.
+- [ ] Verify the repaired Your events view with an authenticated Student-role account and real Firestore registration records.
+- [x] Group a student’s registered events by club in the Your events dashboard section.
+- [x] Add student-facing event sorting controls with accessible, responsive behavior.
+- [x] Preserve real-time registration updates and verify grouping/order changes with unit and browser checks.
+- [ ] Verify club-grouped registrations and both sorting orders in an authenticated Student-role browser session on desktop and mobile before publication.
+- [x] User explicitly confirmed publication now with the separate live Student-role visual acceptance check deferred.
+- [x] User explicitly approved publishing the applied-events repair while deferring the separate final Student-role visual acceptance check.
 - [x] User explicitly approved deferring the separate Student-role acceptance test for this release.
 - [x] Publish the approved registration synchronization repair after the successful live owner-session verification.
 - [x] Defer the separate Student-role acceptance test at the user’s request; the Firestore-rule-compatible listener, unit tests, build, and live owner-session flow are included in this release.

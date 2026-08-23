@@ -292,6 +292,19 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--sage-dark);
 .toggle-filter input { width: auto !important; min-height: auto !important; padding: 0 !important; accent-color: var(--sage-dark); }
 .row-cta:disabled { cursor: not-allowed; opacity: .72; }
 .registration-confirmed { display: inline-flex; align-items: center; align-self: center; gap: 6px; padding: 10px; color: var(--sage-dark); background: #dbe4de; font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .06em; }
+.registration-toolbar { display: flex; align-items: end; justify-content: space-between; gap: 18px; margin-bottom: 28px; padding: 16px 18px; background: #eef2ef; border: 1px solid var(--hairline); }
+.registration-toolbar > div { display: grid; gap: 7px; }
+.registration-toolbar span, .registration-toolbar label, .registration-group-header span { color: var(--sage-dark); font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .08em; }
+.registration-toolbar strong { font-family: var(--display); font-size: 24px; line-height: .9; letter-spacing: -.06em; }
+.registration-toolbar label { display: grid; gap: 6px; min-width: 196px; }
+.registration-toolbar select { width: 100%; min-height: 40px; padding: 0 10px; border: 1px solid var(--hairline); border-radius: 0; outline: 0; color: var(--ink); background: #fff; font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .05em; }
+.registration-toolbar select:focus { border-color: var(--sage-dark); }
+.registration-groups { display: grid; gap: 30px; }
+.registration-group { border-top: 1px solid var(--ink); }
+.registration-group-header { display: flex; align-items: end; justify-content: space-between; gap: 18px; padding: 18px 0; }
+.registration-group-header > div { display: grid; gap: 7px; }
+.registration-group-header h2 { margin: 0; font-family: var(--display); font-size: clamp(30px, 3vw, 44px); line-height: .9; letter-spacing: -.07em; }
+.registration-group-header > strong { color: #66736c; font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .08em; white-space: nowrap; }
 .club-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 1px; background: var(--hairline); border: 1px solid var(--hairline); }
 .club-card { display: flex; flex-direction: column; min-height: 220px; padding: 22px; background: var(--paper); transition: transform 180ms var(--ease-out), background-color 180ms var(--ease-out); }
 .club-card:hover { background: #fff; transform: translateY(-3px); }
@@ -446,6 +459,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--sage-dark);
   .onboarding-form label:nth-child(1), .onboarding-form label:nth-child(2), .onboarding-form button, .admin-form label:nth-of-type(1), .admin-form label:nth-of-type(2), .admin-form .panel-heading { grid-column: auto; }
   .discovery-controls { grid-template-columns: 1fr; }
   .discovery-controls .search-field { grid-column: auto; }
+  .registration-toolbar { align-items: stretch; flex-direction: column; }
+  .registration-toolbar label { width: 100%; min-width: 0; }
+  .registration-group-header { align-items: start; flex-direction: column; gap: 10px; }
   .club-grid, .admin-metrics { grid-template-columns: 1fr; }
   .live-event-line { grid-template-columns: 1fr; gap: 5px; }
   .admin-record { align-items: flex-start; flex-direction: column; }
@@ -544,6 +560,10 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--sage-dark);
 .admin-table-row { display: grid; grid-template-columns: 1fr 1.3fr 1fr auto; gap: 12px; align-items: center; min-height: 57px; border-bottom: 1px solid #e5ebf2; }
 .admin-table-row strong { font-size: 13px; }
 .admin-table-row span, .admin-table-row i { color: #64748b; font-family: var(--mono); font-size: 8px; font-style: normal; font-weight: 700; letter-spacing: .04em; }
+.admin-table-row.registration-record { grid-template-columns: 1fr 1.25fr 1fr 1.05fr auto; }
+.admin-table-row.registration-record span:nth-child(4) { display: grid; gap: 4px; }
+.admin-table-row.registration-record b { color: #0f172a; font-size: 9px; }
+.admin-table-row.registration-record em { color: #2563eb; font-family: var(--mono); font-size: 8px; font-style: normal; font-weight: 700; letter-spacing: .05em; }
 .role-pill { display: inline-flex; align-items: center; justify-content: center; width: fit-content; padding: 4px 6px; color: #475569 !important; background: #eaf0f7; }
 .role-pill.owner { color: #92400e !important; background: #fef3c7; }
 .role-pill.admin { color: #1d4ed8 !important; background: #dbeafe; }
