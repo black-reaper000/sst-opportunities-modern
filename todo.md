@@ -2,6 +2,10 @@
 
 ## Registration synchronization fix
 
+- [x] Show every existing event as a horizontal card in the Admin Registrations view with event name, club, event date, and registration count.
+- [x] Let administrators select an event card to view only that event’s registered-student list.
+- [x] Ensure the event-first registration view stays responsive and includes events with zero registrations.
+- [x] Add automated coverage for event grouping and selection behavior, then validate the live admin interface.
 - [x] Replace the student-facing top branding with a clean Scaler logo treatment while preserving navigation and interactions.
 - [x] Refresh the existing type system with a legible modern Scaler-aligned font pairing.
 - [x] Apply a restrained blue theme across the existing student experience without changing feature behavior or layout structure.
